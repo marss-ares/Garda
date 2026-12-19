@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var ip: EditText
     private lateinit var swSpeaker: Switch
     private lateinit var swMic: Switch
+    private lateinit var swAuto: Switch
     private lateinit var bufLabel: TextView
     private lateinit var bufBar: SeekBar
     private lateinit var codecGroup: RadioGroup
@@ -50,7 +51,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildUi()
         load()
+        // IP-ul se salvează imediat ce e scris
+        ip.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) {
+                prefs.edit().putString("ip", e.toString().trim()).apply()
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
         refresh()
+        if (savedInstanceState == null && Engine.current == null && swAuto.isChecked && ip.text.isNotBlank()) connect()
     }
 
     override fun onResume() {
@@ -104,12 +114,20 @@ class MainActivity : Activity() {
         }
         row.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(Button(this).apply { text = "Caută"; setOnClickListener { discover() } })
+        row.addView(Button(this).apply { text = "Recente"; setOnClickListener { showRecent() } })
         root.addView(row)
 
         swSpeaker = Switch(this).apply { text = "🔊  Ascult sunetul PC-ului pe telefon"; setPadding(0, dp(8), 0, dp(8)) }
         swMic = Switch(this).apply { text = "🎤  Trimit microfonul telefonului la PC"; setPadding(0, dp(8), 0, dp(8)) }
         root.addView(swSpeaker)
         root.addView(swMic)
+        swAuto = Switch(this).apply {
+            text = "⚡  Conectare automată când deschid aplicația"
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
+        }
+
+        root.addView(swAuto)
 
         btnConnect = Button(this).apply { textSize = 18f; setOnClickListener { toggle() } }
         root.addView(btnConnect, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(8) })
@@ -169,6 +187,7 @@ class MainActivity : Activity() {
         ip.setText(prefs.getString("ip", ""))
         swSpeaker.isChecked = prefs.getBoolean("speaker", true)
         swMic.isChecked = prefs.getBoolean("mic", false)
+        swAuto.isChecked = prefs.getBoolean("auto", false)
         bufBar.progress = prefs.getInt("buffer", 40) - 5
         codecGroup.check(if (prefs.getInt("micCodec", Protocol.CODEC_OPUS) == Protocol.CODEC_OPUS) 100 else 101)
         brBar.progress = bitrates.indexOf(prefs.getInt("micBitrate", 64)).coerceAtLeast(0)
@@ -242,6 +261,7 @@ class MainActivity : Activity() {
             requestPermissions(need.toTypedArray(), 1)
             return
         }
+        rememberPc(cfg.host)
         Engine.start(this, cfg)
         refresh()
     }
@@ -266,15 +286,42 @@ class MainActivity : Activity() {
                         this, "N-am găsit niciun PC. Pornește AudioTransfer pe Linux și verifică să fiți pe același Wi-Fi.",
                         Toast.LENGTH_LONG
                     ).show()
-                    found.size == 1 -> ip.setText(found[0].first)
+                    found.size == 1 -> ip.setText(found[0].first).also { pcName(found[0].first, found[0].second) }
                     else -> AlertDialog.Builder(this)
                         .setTitle("Alege PC-ul")
                         .setItems(found.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, i -> ip.setText(found[i].first) }
+                        .also { found.forEach { (a, n) -> pcName(a, n) } }
                         .show()
                 }
                 save()
             }
         }.start()
+    }
+
+    // ------------------------------------------------------------------ PC-uri ținute minte
+
+    private fun recent(): List<String> =
+        prefs.getString("recent", "")!!.split(';').filter { it.isNotBlank() }
+
+    private fun pcName(addr: String, name: String) = prefs.edit().putString("name_$addr", name).apply()
+
+    private fun rememberPc(addr: String) {
+        val l = (listOf(addr) + recent().filter { it != addr }).take(8)
+        prefs.edit().putString("recent", l.joinToString(";")).apply()
+    }
+
+    private fun showRecent() {
+        val l = recent()
+        if (l.isEmpty()) {
+            Toast.makeText(this, "Niciun PC încă. După prima conectare apare aici.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = l.map { a -> prefs.getString("name_$a", null)?.let { "$it  ($a)" } ?: a }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("PC-uri folosite recent")
+            .setItems(labels) { _, i -> ip.setText(l[i]) }
+            .setNegativeButton("Șterge lista") { _, _ -> prefs.edit().remove("recent").apply() }
+            .show()
     }
 
     private fun refresh() {
