@@ -12,6 +12,8 @@ Fișierele gata compilate sunt în tab-ul **Actions** de pe GitHub: deschide ult
 - `AudioTransfer-android`: APK-ul pentru telefon (Android 8+).
 - `AudioTransfer-linux-x86_64`: programul pentru Linux.
 
+**Update-uri:** APK-ul e semnat mereu cu aceeași cheie (`android/keystore/`), iar fiecare build are un număr de versiune mai mare. Așa că o versiune nouă se instalează direct peste cea veche, fără dezinstalare, și setările rămân. Păstrează cheia: dacă o pierzi, nu mai poți face update și trebuie dezinstalată aplicația. Nu face repo-ul public cât timp cheia e în el.
+
 ### Linux
 
 Ai nevoie de PulseAudio sau PipeWire (cu `pipewire-pulse`, adică orice distribuție modernă), plus `pactl` și `libopus`:

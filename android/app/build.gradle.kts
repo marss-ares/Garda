@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,15 +13,29 @@ android {
         applicationId = "ro.audiotransfer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Fiecare build din GitHub Actions primește un număr mai mare -> se instalează ca update
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
+    }
+
+    // Aceeași cheie la fiecare build: update-urile se instalează peste aplicația existentă.
+    // Cheia e în android/keystore/ (repo privat!). NU o pierde și NU face repo-ul public cu ea înăuntru.
+    val signing = rootProject.file("keystore/signing.properties")
+    signingConfigs {
+        create("release") {
+            val p = Properties().apply { signing.inputStream().use { load(it) } }
+            storeFile = rootProject.file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // semnat cu cheia de debug, ca APK-ul din CI să se poată instala direct
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

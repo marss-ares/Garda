@@ -18,10 +18,16 @@ jobs:
       - name: Build APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
+      - name: Check signature (must stay the same so updates install)
+        run: |
+          SIGNER=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          $SIGNER verify --print-certs android/app/build/outputs/apk/release/*.apk | tee sig.txt
+          grep -qi "5d06e8fb72cc1e48c1cd44e733022809cf62e2ae7626371c9c5117277e3ce0e2" sig.txt
       - uses: actions/upload-artifact@v4
         with:
           name: AudioTransfer-android
           path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
   linux:
     runs-on: ubuntu-22.04
