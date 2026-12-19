@@ -1,1 +1,62 @@
 # AudioTransfer
+
+Sunet între PC-ul Linux și telefonul Android prin Wi-Fi, cu întârziere cât mai mică (în stilul AudioRelay).
+
+- 🔊 **Sunet PC → telefon**: telefonul devine boxă sau căști wireless pentru PC.
+- 🎤 **Microfon telefon → PC**: pe PC apare microfonul virtual **„AudioTransfer-Microfon-Telefon”**, pe care îl poți alege în Discord, OBS, Zoom etc.
+
+## Instalare
+
+Fișierele gata compilate sunt în tab-ul **Actions** de pe GitHub: deschide ultimul build reușit și descarcă de la **Artifacts**:
+
+- `AudioTransfer-android`: APK-ul pentru telefon (Android 8+).
+- `AudioTransfer-linux-x86_64`: programul pentru Linux.
+
+### Linux
+
+Ai nevoie de PulseAudio sau PipeWire (cu `pipewire-pulse`, adică orice distribuție modernă), plus `pactl` și `libopus`:
+
+```bash
+# Ubuntu / Debian / Mint
+sudo apt install pulseaudio-utils libopus0
+# Fedora
+sudo dnf install pulseaudio-utils opus
+# Arch
+sudo pacman -S libpulse opus
+```
+
+```bash
+chmod +x audiotransfer
+./audiotransfer
+```
+
+Dacă ai firewall, deschide portul UDP 51515 (de exemplu `sudo ufw allow 51515/udp`).
+
+Fără interfață grafică: `./audiotransfer --headless`
+
+### Compilare din sursă
+
+```bash
+cd linux && cargo build --release        # Linux (cere libpulse-dev, libopus-dev)
+cd android && ./gradlew assembleRelease  # Android (cere Android SDK)
+```
+
+## Utilizare
+
+1. Pornește `audiotransfer` pe PC.
+2. Pe telefon (în același Wi-Fi) deschide aplicația, apasă **Caută** (sau scrie IP-ul afișat pe PC) și apoi **Conectează**.
+
+## Cum obții întârziere minimă
+
+| Setare | Unde | Efect |
+|---|---|---|
+| **Mărime pachet** 2.5 / 5 / 10 / 20 ms | PC (sunet PC), telefon (microfon) | Cel mai mare efect. Mai mic = mai rapid, dar mai multe pachete pe secundă |
+| **Buffer** | telefon (redare), PC (microfon) | Rezerva care acoperă variațiile Wi-Fi. Mai mic = mai rapid, dar risc de sacadări |
+| **Codec** PCM / Opus | expeditor | PCM nu are întârziere de codare, dar consumă ~1,5 Mbps. Opus adaugă ~2,5 ms și consumă mult mai puțin |
+| **Bitrate (kbps)** | expeditor, doar Opus | Calitate față de lățime de bandă. **Nu** schimbă întârzierea, dar pe Wi-Fi aglomerat un bitrate mic poate evita pierderi |
+
+Ca punct de plecare: Opus, 5 ms, buffer 30–40 ms. Coboară buffer-ul până auzi sacadări, apoi urcă-l puțin.
+
+Alte lucruri care ajută: Wi-Fi pe 5 GHz, PC-ul conectat prin cablu la router, telefonul aproape de router. Aplicația ține Wi-Fi-ul telefonului în modul „low latency” cât timp e conectată.
+
+Detaliile protocolului sunt în [PROTOCOL.md](PROTOCOL.md).

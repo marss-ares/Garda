@@ -1,0 +1,341 @@
+package ro.audiotransfer
+
+import android.annotation.SuppressLint
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.Process
+import io.github.jaredmdobson.concentus.OpusApplication
+import io.github.jaredmdobson.concentus.OpusDecoder
+import io.github.jaredmdobson.concentus.OpusEncoder
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class Config(
+    val host: String,
+    val speaker: Boolean,
+    val mic: Boolean,
+    val micCodec: Int,
+    val micBitrateKbps: Int,
+    val micFrameTenthMs: Int,
+    bufferMs: Int,
+    val name: String,
+) {
+    /** Se poate schimba din mers. */
+    @Volatile var bufferMs: Int = bufferMs
+}
+
+class Stats {
+    @Volatile var rttMs = -1f
+    @Volatile var rxPackets = 0L
+    @Volatile var lost = 0L
+    @Volatile var bufferedMs = 0f
+    @Volatile var underruns = 0
+    @Volatile var dropped = 0L
+    @Volatile var micPackets = 0L
+    @Volatile var rxFormat = ""
+    @Volatile var error: String? = null
+    @Volatile var lastRx = 0L
+}
+
+/**
+ * Tot ce ține de rețea și audio. Trei fire:
+ *  - hello: anunță PC-ul că suntem aici (la 500 ms) + ping pentru măsurarea întârzierii
+ *  - rx: primește sunetul PC-ului, îl decodează și îl redă
+ *  - mic: înregistrează microfonul și îl trimite
+ */
+class Streamer(val cfg: Config) {
+    val stats = Stats()
+    @Volatile private var running = false
+    private lateinit var sock: DatagramSocket
+    private lateinit var server: InetSocketAddress
+    private val threads = mutableListOf<Thread>()
+
+    fun start() {
+        running = true
+        threads += Thread({ runCatching { setup() }.onFailure { fail(it) }.onSuccess { helloLoop() } }, "hello")
+        threads[0].start()
+    }
+
+    private fun setup() {
+        server = InetSocketAddress(InetAddress.getByName(cfg.host), Protocol.PORT)
+        sock = DatagramSocket()
+        sock.trafficClass = 0xB8 // DSCP EF: "voce", prioritate în WMM pe Wi-Fi
+        sock.soTimeout = 300
+        sock.receiveBufferSize = 64 * 1024
+        if (cfg.speaker) Thread({ guard { rxLoop() } }, "rx").also { threads += it; it.start() }
+        if (cfg.mic) Thread({ guard { micLoop() } }, "mic").also { threads += it; it.start() }
+        // fără sunet PC tot avem nevoie de recepție pentru PONG
+        if (!cfg.speaker) Thread({ guard { rxLoop() } }, "rx").also { threads += it; it.start() }
+    }
+
+    private fun guard(f: () -> Unit) = runCatching(f).onFailure { fail(it) }
+
+    private fun fail(t: Throwable) {
+        if (running) stats.error = t.message ?: t.toString()
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        Thread {
+            runCatching { send(Protocol.header(Protocol.T_BYE)) }
+            threads.forEach { it.join(1000) }
+            runCatching { sock.close() }
+        }.start()
+    }
+
+    private fun send(b: ByteArray, len: Int = b.size) {
+        sock.send(DatagramPacket(b, len, server))
+    }
+
+    private fun helloLoop() {
+        val flags = (if (cfg.speaker) Protocol.F_WANT_SPEAKER else 0) or (if (cfg.mic) Protocol.F_SEND_MIC else 0)
+        val hello = Protocol.header(Protocol.T_HELLO) + byteArrayOf(flags.toByte()) + cfg.name.toByteArray()
+        val ping = ByteArray(12)
+        var n = 0
+        while (running) {
+            runCatching {
+                send(hello)
+                if (n % 2 == 0) {
+                    ByteBuffer.wrap(ping).put(Protocol.header(Protocol.T_PING)).putLong(System.nanoTime())
+                    send(ping)
+                }
+            }.onFailure { fail(it) }
+            n++
+            Thread.sleep(500)
+        }
+    }
+
+    // ---------------- sunet PC -> telefon ----------------
+
+    private fun rxLoop() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val buf = ByteArray(65536)
+        val pkt = DatagramPacket(buf, buf.size)
+        var pcm = ShortArray(5760 * 2)
+        var track: AudioTrack? = null
+        var trackCh = 0
+        var trackBuf = 0
+        var written = 0L
+        var playing = false
+        var lastSeq = -1L
+        val decoders = arrayOfNulls<OpusDecoder>(3)
+        var dropping = false
+        val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+
+        fun queuedFrames(t: AudioTrack) = written - (t.playbackHeadPosition.toLong() and 0xffffffffL)
+
+        try {
+            while (running) {
+                try {
+                    sock.receive(pkt)
+                } catch (_: SocketTimeoutException) {
+                    continue
+                }
+                val len = pkt.length
+                when (Protocol.type(buf, len)) {
+                    Protocol.T_PONG.toInt() -> if (len >= 12) {
+                        val t = ByteBuffer.wrap(buf, 4, 8).long
+                        stats.rttMs = (System.nanoTime() - t) / 1e6f
+                        stats.error = null
+                    }
+                    Protocol.T_AUDIO.toInt() -> {
+                        if (len < Protocol.AUDIO_HEADER_LEN || !cfg.speaker) continue
+                        val bb = ByteBuffer.wrap(buf)
+                        val seq = bb.getInt(4).toLong() and 0xffffffffL
+                        val codec = buf[8].toInt()
+                        val ch = buf[9].toInt()
+                        val fs = bb.getShort(10).toInt() and 0xffff
+                        if (ch !in 1..2 || fs == 0 || fs > 5760) continue
+                        stats.rxPackets++
+                        stats.lastRx = System.currentTimeMillis()
+
+                        var lostNow = 0L
+                        if (lastSeq >= 0) {
+                            val d = (seq - lastSeq) and 0xffffffffL
+                            if (d == 0L || d > 0x7fffffffL) continue // duplicat / întârziat
+                            lostNow = d - 1
+                            stats.lost += lostNow
+                        }
+                        lastSeq = seq
+
+                        // (re)creăm AudioTrack dacă s-a schimbat formatul sau buffer-ul
+                        val target = cfg.bufferMs
+                        val wantBuf = maxOf(target * 2 + 40, 80)
+                        if (track == null || trackCh != ch || trackBuf != wantBuf) {
+                            track?.release()
+                            track = makeTrack(ch, wantBuf)
+                            trackCh = ch
+                            trackBuf = wantBuf
+                            written = 0
+                            playing = false
+                            stats.rxFormat = (if (codec == Protocol.CODEC_OPUS) "Opus" else "PCM") +
+                                " ${if (ch == 2) "stereo" else "mono"}, pachet ${fs * 1000f / Protocol.SAMPLE_RATE} ms"
+                        }
+                        val t = track!!
+
+                        // decodare
+                        var samples = 0 // per canal
+                        val payloadLen = len - Protocol.AUDIO_HEADER_LEN
+                        if (pcm.size < fs * ch * 4) pcm = ShortArray(fs * ch * 4)
+                        if (codec == Protocol.CODEC_OPUS) {
+                            val dec = decoders[ch] ?: OpusDecoder(Protocol.SAMPLE_RATE, ch).also { decoders[ch] = it }
+                            // ascundem până la 3 pachete pierdute (PLC)
+                            for (i in 0 until minOf(lostNow, 3L).toInt()) {
+                                samples += dec.decode(null, 0, 0, pcm, samples * ch, fs, false)
+                            }
+                            samples += dec.decode(buf, Protocol.AUDIO_HEADER_LEN, payloadLen, pcm, samples * ch, fs, false)
+                        } else if (codec == Protocol.CODEC_PCM16) {
+                            val n = payloadLen / 2
+                            for (i in 0 until n) pcm[i] = le.getShort(Protocol.AUDIO_HEADER_LEN + i * 2)
+                            samples = n / ch
+                        } else continue
+
+                        // control al întârzierii
+                        val targetFrames = target * Protocol.SAMPLE_RATE / 1000L
+                        val queued = queuedFrames(t)
+                        if (playing && queued <= 0) {
+                            // buffer gol: pauză și umplem din nou până la țintă
+                            t.pause()
+                            playing = false
+                            stats.underruns++
+                            written = (t.playbackHeadPosition.toLong() and 0xffffffffL)
+                        }
+                        if (queued > targetFrames + maxOf(targetFrames, 960L)) dropping = true
+                        else if (queued <= targetFrames) dropping = false
+                        if (dropping) {
+                            stats.dropped++
+                        } else {
+                            val w = t.write(pcm, 0, samples * ch, AudioTrack.WRITE_NON_BLOCKING)
+                            if (w > 0) written += w / ch
+                        }
+                        stats.bufferedMs = queuedFrames(t) * 1000f / Protocol.SAMPLE_RATE
+                        if (!playing && queuedFrames(t) >= targetFrames) {
+                            t.play()
+                            playing = true
+                        }
+                    }
+                }
+            }
+        } finally {
+            track?.release()
+        }
+    }
+
+    private fun makeTrack(ch: Int, bufMs: Int): AudioTrack {
+        val mask = if (ch == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+        val min = AudioTrack.getMinBufferSize(Protocol.SAMPLE_RATE, mask, AudioFormat.ENCODING_PCM_16BIT)
+        val bytes = maxOf(min, Protocol.SAMPLE_RATE / 1000 * bufMs * 2 * ch)
+        return AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(Protocol.SAMPLE_RATE)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(mask)
+                    .build()
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setBufferSizeInBytes(bytes)
+            .build()
+    }
+
+    // ---------------- microfon telefon -> PC ----------------
+
+    @SuppressLint("MissingPermission")
+    private fun micLoop() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val fs = Protocol.SAMPLE_RATE * cfg.micFrameTenthMs / 10000
+        val min = AudioRecord.getMinBufferSize(Protocol.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = AudioRecord(
+            MediaRecorder.AudioSource.MIC, Protocol.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, fs * 2 * 4)
+        )
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            throw IllegalStateException("Nu pot deschide microfonul (permisiune?)")
+        }
+        val enc = if (cfg.micCodec == Protocol.CODEC_OPUS) {
+            OpusEncoder(Protocol.SAMPLE_RATE, 1, OpusApplication.OPUS_APPLICATION_RESTRICTED_LOWDELAY).apply {
+                setBitrate(cfg.micBitrateKbps * 1000)
+                setUseVBR(false)
+            }
+        } else null
+        val pcm = ShortArray(fs)
+        val out = ByteArray(Protocol.AUDIO_HEADER_LEN + fs * 2 + 16)
+        val le = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        var seq = 0
+        rec.startRecording()
+        try {
+            while (running) {
+                var got = 0
+                while (got < fs && running) {
+                    val r = rec.read(pcm, got, fs - got)
+                    if (r < 0) throw IllegalStateException("eroare microfon: $r")
+                    got += r
+                }
+                if (!running) break
+                Protocol.writeAudioHeader(out, seq++, cfg.micCodec, 1, fs)
+                val n = if (enc != null) {
+                    enc.encode(pcm, 0, fs, out, Protocol.AUDIO_HEADER_LEN, out.size - Protocol.AUDIO_HEADER_LEN)
+                } else {
+                    for (i in 0 until fs) le.putShort(Protocol.AUDIO_HEADER_LEN + i * 2, pcm[i])
+                    fs * 2
+                }
+                send(out, Protocol.AUDIO_HEADER_LEN + n)
+                stats.micPackets++
+            }
+        } finally {
+            rec.stop()
+            rec.release()
+        }
+    }
+
+    companion object {
+        /** Caută PC-uri în rețea (broadcast). Blochează ~1.5 s. */
+        fun discover(): List<Pair<String, String>> {
+            val found = linkedMapOf<String, String>()
+            DatagramSocket().use { s ->
+                s.broadcast = true
+                s.soTimeout = 300
+                val msg = Protocol.header(Protocol.T_DISCOVER)
+                val buf = ByteArray(512)
+                val end = System.currentTimeMillis() + 1500
+                var nextSend = 0L
+                while (System.currentTimeMillis() < end) {
+                    if (System.currentTimeMillis() >= nextSend) {
+                        runCatching {
+                            s.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), Protocol.PORT))
+                        }
+                        nextSend = System.currentTimeMillis() + 500
+                    }
+                    val p = DatagramPacket(buf, buf.size)
+                    try {
+                        s.receive(p)
+                    } catch (_: SocketTimeoutException) {
+                        continue
+                    }
+                    if (Protocol.type(buf, p.length) == Protocol.T_DISCOVER_REPLY.toInt()) {
+                        val ip = p.address.hostAddress ?: continue
+                        found[ip] = String(buf, 4, p.length - 4)
+                    }
+                }
+            }
+            return found.map { it.key to it.value }
+        }
+    }
+}
