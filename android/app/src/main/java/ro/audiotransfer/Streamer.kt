@@ -27,6 +27,8 @@ class Config(
     val micFrameTenthMs: Int,
     bufferMs: Int,
     val name: String,
+    /** Numele PC-ului (din „Caută”), ca să-l regăsim dacă i se schimbă IP-ul. */
+    val pcName: String? = null,
 ) {
     /** Se poate schimba din mers. */
     @Volatile var bufferMs: Int = bufferMs
@@ -43,6 +45,13 @@ class Stats {
     @Volatile var rxFormat = ""
     @Volatile var error: String? = null
     @Volatile var lastRx = 0L
+    /** Ultimul răspuns de la PC (PONG), ms. 0 = niciodată. */
+    @Volatile var lastPong = 0L
+    @Volatile var searching = false
+    /** Setat când PC-ul a fost regăsit la alt IP; UI-ul îl salvează. */
+    @Volatile var movedTo: String? = null
+    @Volatile var currentHost = ""
+    val startedAt = System.currentTimeMillis()
 }
 
 /**
@@ -55,7 +64,7 @@ class Streamer(val cfg: Config) {
     val stats = Stats()
     @Volatile private var running = false
     private lateinit var sock: DatagramSocket
-    private lateinit var server: InetSocketAddress
+    @Volatile private lateinit var server: InetSocketAddress
     private val threads = mutableListOf<Thread>()
 
     fun start() {
@@ -65,6 +74,7 @@ class Streamer(val cfg: Config) {
     }
 
     private fun setup() {
+        stats.currentHost = cfg.host
         server = InetSocketAddress(InetAddress.getByName(cfg.host), Protocol.PORT)
         sock = DatagramSocket()
         sock.trafficClass = 0xB8 // DSCP EF: "voce", prioritate în WMM pe Wi-Fi
@@ -101,7 +111,26 @@ class Streamer(val cfg: Config) {
         val hello = Protocol.header(Protocol.T_HELLO) + byteArrayOf(flags.toByte()) + cfg.name.toByteArray()
         val ping = ByteArray(12)
         var n = 0
+        val started = System.currentTimeMillis()
+        var lastSearch = 0L
         while (running) {
+            // PC-ul nu răspunde (ex. i s-a schimbat IP-ul după restart)? Îl căutăm în rețea.
+            val now = System.currentTimeMillis()
+            val silentSince = maxOf(stats.lastPong, started)
+            if (now - silentSince > 3000 && now - lastSearch > 8000) {
+                lastSearch = now
+                stats.searching = true
+                val found = runCatching { discover() }.getOrDefault(emptyList())
+                stats.searching = false
+                val pick = found.firstOrNull { cfg.pcName != null && it.second == cfg.pcName }
+                    ?: found.singleOrNull()
+                if (pick != null && pick.first != stats.currentHost && running) {
+                    server = InetSocketAddress(InetAddress.getByName(pick.first), Protocol.PORT)
+                    stats.currentHost = pick.first
+                    stats.movedTo = pick.first
+                    stats.rttMs = -1f
+                }
+            }
             runCatching {
                 send(hello)
                 if (n % 2 == 0) {
@@ -145,6 +174,7 @@ class Streamer(val cfg: Config) {
                     Protocol.T_PONG.toInt() -> if (len >= 12) {
                         val t = ByteBuffer.wrap(buf, 4, 8).long
                         stats.rttMs = (System.nanoTime() - t) / 1e6f
+                        stats.lastPong = System.currentTimeMillis()
                         stats.error = null
                     }
                     Protocol.T_AUDIO.toInt() -> {

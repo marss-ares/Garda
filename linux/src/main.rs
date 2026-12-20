@@ -20,22 +20,94 @@ fn local_ip() -> String {
         .unwrap_or_else(|_| "necunoscut".into())
 }
 
+/// Toate IP-urile IPv4 ale PC-ului (fără loopback / docker), pentru afișare.
+fn all_ips() -> Vec<String> {
+    let mut v = Vec::new();
+    if let Ok(o) = std::process::Command::new("ip").args(["-4", "-o", "addr", "show", "scope", "global"]).output() {
+        for l in String::from_utf8_lossy(&o.stdout).lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() > 3 && !f[1].starts_with("docker") && !f[1].starts_with("br-") && !f[1].starts_with("veth") {
+                if let Some(ip) = f[3].split('/').next() {
+                    v.push(format!("{ip} ({})", f[1]));
+                }
+            }
+        }
+    }
+    v
+}
+
+fn default_sink() -> Option<String> {
+    let o = std::process::Command::new("pactl").arg("get-default-sink").output().ok()?;
+    let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
+fn autostart_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    Some(base.join("autostart").join("audiotransfer.desktop"))
+}
+
+fn set_autostart(on: bool) -> std::io::Result<()> {
+    let Some(p) = autostart_path() else { return Ok(()) };
+    if on {
+        let exe = std::env::current_exe()?;
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        std::fs::write(
+            &p,
+            format!(
+                "[Desktop Entry]\nType=Application\nName=AudioTransfer\nComment=Sunet intre PC si telefon\nExec=\"{}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+                exe.display()
+            ),
+        )
+    } else if p.exists() {
+        std::fs::remove_file(p)
+    } else {
+        Ok(())
+    }
+}
+
 struct App {
     engine: Option<Engine>,
     error: Option<String>,
     ip: String,
+    ips: Vec<String>,
+    sink: Option<String>,
+    checked: std::time::Instant,
+    autostart: bool,
 }
 
 impl App {
     fn new() -> Self {
         match Engine::start() {
-            Ok(e) => App { engine: Some(e), error: None, ip: local_ip() },
-            Err(e) => App {
-                engine: None,
-                error: Some(format!("Nu pot porni serverul pe portul {PORT}: {e}")),
-                ip: local_ip(),
-            },
+            Ok(e) => App::with(Some(e), None),
+            Err(e) => App::with(None, Some(format!(
+                "Nu pot porni serverul pe portul {PORT}: {e}\nPoate AudioTransfer rulează deja (verifică iconițele / procesele)."
+            ))),
         }
+    }
+
+    fn with(engine: Option<Engine>, error: Option<String>) -> Self {
+        let mut a = App {
+            engine,
+            error,
+            ip: String::new(),
+            ips: Vec::new(),
+            sink: None,
+            checked: std::time::Instant::now(),
+            autostart: autostart_path().is_some_and(|p| p.exists()),
+        };
+        a.recheck();
+        a
+    }
+
+    /// IP-ul și ieșirea audio se pot schimba (ex. Wi-Fi conectat după pornirea aplicației).
+    fn recheck(&mut self) {
+        self.ip = local_ip();
+        self.ips = all_ips();
+        self.sink = default_sink();
+        self.checked = std::time::Instant::now();
     }
 }
 
@@ -65,14 +137,43 @@ impl App {
             ui.colored_label(egui::Color32::RED, err);
             return;
         }
+        if self.checked.elapsed() > Duration::from_secs(3) {
+            self.recheck();
+        }
         let Some(engine) = &self.engine else { return };
         let s = engine.shared.clone();
 
         ui.horizontal(|ui| {
             ui.label("Pe telefon, conectează-te la:");
-            ui.strong(format!("{}", self.ip));
-            ui.label(format!("(port {PORT}, sau apasă „Caută” în aplicație)"));
+            ui.strong(&self.ip);
+            ui.label(format!("(port UDP {PORT}, sau apasă „Caută” în aplicație)"));
         });
+        if self.ips.len() > 1 {
+            ui.small(format!("Toate IP-urile PC-ului: {}", self.ips.join(", ")));
+        }
+        if self.ip == "necunoscut" || self.ip.is_empty() {
+            ui.colored_label(egui::Color32::YELLOW, "⚠ PC-ul nu pare conectat la rețea.");
+        }
+        match self.sink.as_deref() {
+            Some(audio::VSINK) => {
+                ui.colored_label(
+                    egui::Color32::YELLOW,
+                    "⚠ Ieșirea audio implicită a PC-ului e „AudioTransfer-Iesire-Microfon”. Alege boxele/căștile reale \
+                     ca ieșire în setările de sunet, altfel telefonul nu primește sunetul PC-ului.",
+                );
+            }
+            Some(sink) => {
+                ui.small(format!("Captez sunetul de pe ieșirea: {sink}"));
+            }
+            None => {
+                ui.colored_label(egui::Color32::YELLOW, "⚠ Nu găsesc nicio ieșire audio (pactl get-default-sink).");
+            }
+        }
+        if ui.checkbox(&mut self.autostart, "Pornește AudioTransfer automat la login").changed() {
+            if let Err(e) = set_autostart(self.autostart) {
+                s.log(format!("Nu pot seta pornirea automată: {e}"));
+            }
+        }
         ui.separator();
 
         // ---- PC -> telefon

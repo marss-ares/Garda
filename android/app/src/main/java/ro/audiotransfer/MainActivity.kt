@@ -217,6 +217,7 @@ class MainActivity : Activity() {
         micFrameTenthMs = frames[(frameGroup.checkedRadioButtonId - 200).coerceIn(0, frames.size - 1)],
         bufferMs = bufBar.progress + 5,
         name = Build.MODEL ?: "Android",
+        pcName = prefs.getString("name_${ip.text.toString().trim()}", null),
     )
 
     /** Setările microfonului cer repornirea fluxului. */
@@ -336,8 +337,22 @@ class MainActivity : Activity() {
         }
         status.visibility = View.VISIBLE
         val st = s.stats
+        st.movedTo?.let { newIp ->
+            st.movedTo = null
+            ip.setText(newIp)
+            s.cfg.pcName?.let { pcName(newIp, it) }
+            rememberPc(newIp)
+            Toast.makeText(this, "PC-ul are acum alt IP: $newIp (l-am salvat)", Toast.LENGTH_LONG).show()
+        }
         val sb = StringBuilder()
         st.error?.let { sb.append("⚠ ").append(it).append('\n') }
+        val noAnswer = System.currentTimeMillis() - maxOf(st.lastPong, st.startedAt) > 3000
+        if (noAnswer) {
+            sb.append("⚠ PC-ul nu răspunde la ").append(st.currentHost).append('\n')
+            sb.append(if (st.searching) "  îl caut în rețea…\n" else "  verifică: AudioTransfer e pornit pe PC? același Wi-Fi? firewall (port UDP 51515)?\n")
+        } else {
+            sb.append("✅ Conectat la ").append(st.currentHost).append('\n')
+        }
         sb.append("Ping (dus-întors): ").append(if (st.rttMs < 0) "—" else "%.1f ms".format(st.rttMs)).append('\n')
         if (s.cfg.speaker) {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500

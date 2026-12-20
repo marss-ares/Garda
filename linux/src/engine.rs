@@ -213,6 +213,9 @@ fn capture_loop(s: Arc<Shared>, sock: UdpSocket) {
     let mut targets: Vec<SocketAddr> = Vec::new();
     let mut last_err = Instant::now() - Duration::from_secs(10);
     let mut n_read: u64 = 0;
+    // ieșirea audio implicită: dacă se schimbă (căști, HDMI, Bluetooth...), redeschidem captura
+    let mut sink = current_sink();
+    let mut sink_checked = Instant::now();
 
     while s.running.load(Ordering::Relaxed) {
         targets.clear();
@@ -227,6 +230,15 @@ fn capture_loop(s: Arc<Shared>, sock: UdpSocket) {
             continue;
         }
 
+        if sink_checked.elapsed() > Duration::from_secs(2) {
+            sink_checked = Instant::now();
+            let now = current_sink();
+            if now != sink {
+                s.log(format!("Ieșirea audio s-a schimbat: {} -> {}", sink.as_deref().unwrap_or("?"), now.as_deref().unwrap_or("?")));
+                sink = now;
+                cur = None;
+            }
+        }
         let want = *s.stream.lock().unwrap();
         if cur.as_ref().map(|c| c.0) != Some(want) {
             cur = None;
@@ -292,6 +304,12 @@ fn capture_loop(s: Arc<Shared>, sock: UdpSocket) {
             }
         }
     }
+}
+
+fn current_sink() -> Option<String> {
+    let o = std::process::Command::new("pactl").arg("get-default-sink").output().ok()?;
+    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    if v.is_empty() { None } else { Some(v) }
 }
 
 fn open_stream(st: StreamSettings) -> anyhow::Result<(libpulse_simple_binding::Simple, Option<Encoder>)> {
