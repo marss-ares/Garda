@@ -29,12 +29,12 @@ object ClipUtil {
         if (isImage) {
             val png = runCatching { toPng(ctx, uri!!) }.getOrNull() ?: return "Nu pot citi imaginea din clipboard"
             c.sendImage("image/png", png)
-            return "🖼 Imagine trimisă la PC (${png.size / 1024} KB)"
+            return "Imagine trimisă la PC (${png.size / 1024} KB)"
         }
         val t = item.coerceToText(ctx)?.toString()
         if (t.isNullOrEmpty()) return "Clipboard-ul telefonului e gol"
         c.sendClipboard(t)
-        return "📋 Trimis la PC"
+        return "Trimis la PC"
     }
 
     /** Imaginea ca PNG (aplicațiile de pe Linux lipesc cel mai sigur PNG), micșorată dacă e uriașă. */
@@ -79,6 +79,6 @@ object ClipUtil {
         }
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newUri(cr, "Imagine de la PC", uri))
-        return "🖼 Imagine de la PC în clipboard (salvată și în Galerie › AudioTransfer)"
+        return "Imagine de la PC în clipboard (salvată și în Galerie › AudioTransfer)"
     }
 }

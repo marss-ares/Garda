@@ -126,7 +126,7 @@ impl Control {
                 }
                 C_CLIP_SET => {
                     let text = String::from_utf8_lossy(p).to_string();
-                    log(format!("📋 Clipboard primit de la telefon ({} caractere)", text.chars().count()));
+                    log(format!("\u{E085} Clipboard primit de la telefon ({} caractere)", text.chars().count()));
                     *self.last_clip_in.lock().unwrap() = text.clone();
                     self.clip.set(text);
                 }
@@ -138,7 +138,7 @@ impl Control {
                     if p.len() > 1 + ml {
                         let mime = String::from_utf8_lossy(&p[1..1 + ml]).to_string();
                         let data = p[1 + ml..].to_vec();
-                        log(format!("🖼 Imagine primită de la telefon ({mime}, {} KB)", data.len() / 1024));
+                        log(format!("\u{E0F6} Imagine primită de la telefon ({mime}, {} KB)", data.len() / 1024));
                         *self.last_clip_in.lock().unwrap() = format!("[imagine {mime}, {} KB]", data.len() / 1024);
                         self.clip.set_image(mime, data);
                     }
@@ -157,15 +157,15 @@ impl Control {
                 p.extend_from_slice(mime.as_bytes());
                 p.extend_from_slice(&data);
                 let _ = conn.send(C_CLIP_IMAGE, &p);
-                format!("🖼 Imagine trimisă la telefon ({mime}, {} KB)", data.len() / 1024)
+                format!("\u{E0F6} Imagine trimisă la telefon ({mime}, {} KB)", data.len() / 1024)
             }
             Some(crate::clip::Content::Text(t)) => {
                 let _ = conn.send(C_CLIP_SET, t.as_bytes());
-                format!("📋 Clipboard trimis la telefon ({} caractere)", t.chars().count())
+                format!("\u{E085} Clipboard trimis la telefon ({} caractere)", t.chars().count())
             }
             None => {
                 let _ = conn.send(C_CLIP_SET, b"");
-                "📋 Clipboard-ul PC-ului e gol".into()
+                "\u{E085} Clipboard-ul PC-ului e gol".into()
             }
         }
     }

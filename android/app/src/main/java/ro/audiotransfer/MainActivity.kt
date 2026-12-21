@@ -72,11 +72,13 @@ class MainActivity : Activity() {
     private var micFrame = 50
 
     private val bitrates = intArrayOf(16, 24, 32, 48, 64, 96, 128, 160, 192, 256)
-    private val presets = listOf(Triple("⚡", "Mică", 15), Triple("⚖", "Medie", 40), Triple("📶", "Mare", 100))
+    private val presets = listOf(Triple(R.drawable.lc_zap, "Mică", 15), Triple(R.drawable.lc_timer, "Medie", 40), Triple(R.drawable.lc_wifi, "Mare", 100))
     private var autoBuf = true
     private lateinit var autoChip: TextView
     private lateinit var rotChips: List<Pair<Int, TextView>>
     private lateinit var rotHint: TextView
+    private lateinit var widgetBox: LinearLayout
+    private var widgetShownAt = 0L
 
     private var pendingConnect = false
 
@@ -144,22 +146,34 @@ class MainActivity : Activity() {
         return c
     }
 
+    /** Iconiță Lucide colorată, pentru TextView-uri. */
+    private fun ico(res: Int, color: Int, sizeDp: Int = 18): android.graphics.drawable.Drawable =
+        resources.getDrawable(res, theme).mutate().apply {
+            setTint(color)
+            setBounds(0, 0, dp(sizeDp), dp(sizeDp))
+        }
+
+    private fun imageIcon(res: Int, color: Int) = android.widget.ImageView(this).apply {
+        setImageResource(res)
+        imageTintList = ColorStateList.valueOf(color)
+    }
+
     private fun sectionTitle(parent: LinearLayout, s: String) =
         parent.addView(text(s, 13f, cSub, true).apply { setPadding(dp(4), dp(18), 0, dp(2)); letterSpacing = 0.05f })
 
-    /** Tile pătrățos: emoji mare + titlu + subtitlu. */
-    inner class Tile(parent: LinearLayout, emoji: String, title: String, private val sub: String, onClick: () -> Unit) {
+    /** Tile pătrățos: iconiță + titlu + subtitlu. */
+    inner class Tile(parent: LinearLayout, icon: Int, title: String, private val sub: String, onClick: () -> Unit) {
         val view = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
             setOnClickListener { onClick() }
         }
-        private val e = text(emoji, 24f)
+        private val e = imageIcon(icon, cText)
         private val t = text(title, 15f, cText, true).apply { setPadding(0, dp(6), 0, 0) }
         private val s = text(sub, 12f, cSub)
 
         init {
-            view.addView(e); view.addView(t); view.addView(s)
+            view.addView(e, LinearLayout.LayoutParams(dp(26), dp(26))); view.addView(t); view.addView(s)
             parent.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
             setActive(false)
         }
@@ -168,6 +182,7 @@ class MainActivity : Activity() {
             view.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
             s.text = subText ?: sub
             s.setTextColor(if (on) cText else cSub)
+            e.imageTintList = ColorStateList.valueOf(if (on) cAccent else cText)
         }
     }
 
@@ -176,8 +191,12 @@ class MainActivity : Activity() {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top); marginStart = -dp(4); marginEnd = -dp(4) })
     }
 
-    private fun chip(parent: LinearLayout, label: String, onClick: () -> Unit) = text(label, 14f).apply {
+    private fun chip(parent: LinearLayout, label: String, icon: Int? = null, onClick: () -> Unit) = text(label, 14f).apply {
         gravity = Gravity.CENTER
+        if (icon != null) {
+            setCompoundDrawablesRelative(ico(icon, cSub), null, null, null)
+            compoundDrawablePadding = if (label.isEmpty()) 0 else dp(6)
+        }
         setPadding(dp(10), dp(10), dp(10), dp(10))
         setOnClickListener { onClick() }
         parent.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
@@ -186,6 +205,7 @@ class MainActivity : Activity() {
     private fun setChip(v: TextView, on: Boolean) {
         v.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
         v.setTextColor(if (on) cText else cSub)
+        v.compoundDrawableTintList = ColorStateList.valueOf(if (on) cText else cSub)
     }
 
     private fun slider(max: Int, onChange: (Int) -> Unit, onStop: () -> Unit = {}) = SeekBar(this).apply {
@@ -200,11 +220,15 @@ class MainActivity : Activity() {
     }
 
     /** Antet care deschide/închide o secțiune. */
-    private fun collapsible(parent: LinearLayout, title: String, startOpen: Boolean, key: String): LinearLayout {
+    private fun collapsible(parent: LinearLayout, title: String, icon: Int, startOpen: Boolean, key: String): LinearLayout {
         val c = card(parent)
-        val head = text("", 15f, cText, true)
+        val head = text("", 15f, cText, true).apply { compoundDrawablePadding = dp(10); gravity = Gravity.CENTER_VERTICAL }
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
-        fun upd() { head.text = (if (body.visibility == View.VISIBLE) "▾  " else "▸  ") + title }
+        fun upd() {
+            head.text = title
+            head.setCompoundDrawablesRelative(ico(icon, cText), null,
+                ico(if (body.visibility == View.VISIBLE) R.drawable.lc_chevron_down else R.drawable.lc_chevron_right, cSub), null)
+        }
         body.visibility = if (prefs.getBoolean(key, startOpen)) View.VISIBLE else View.GONE
         head.setOnClickListener {
             body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -250,13 +274,13 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pcBox.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
-        fun iconBtn(label: String, f: () -> Unit) = pcBox.addView(text(label, 18f).apply {
-            gravity = Gravity.CENTER
+        fun iconBtn(res: Int, f: () -> Unit) = pcBox.addView(imageIcon(res, cText).apply {
+            setPadding(dp(13), dp(13), dp(13), dp(13))
             background = clickable(cTile, 4)
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
-        iconBtn("🔍") { discover() }
-        iconBtn("🕘") { showRecent() }
+        iconBtn(R.drawable.lc_search) { discover() }
+        iconBtn(R.drawable.lc_history) { showRecent() }
         hero.addView(pcBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         btnConnect = text("Conectează", 17f, cText, true).apply {
@@ -268,17 +292,17 @@ class MainActivity : Activity() {
         // ---- ce merge prin conexiune
         sectionTitle(root, "SUNET")
         val r1 = row(root, 6)
-        tileSpeaker = Tile(r1, "🔊", "Sunet PC", "oprit") { speaker = !speaker; save(); applyLive() }
-        tileMic = Tile(r1, "🎤", "Microfon", "oprit") { toggleMic() }
+        tileSpeaker = Tile(r1, R.drawable.lc_volume_2, "Sunet PC", "oprit") { speaker = !speaker; save(); applyLive() }
+        tileMic = Tile(r1, R.drawable.lc_mic, "Microfon", "oprit") { toggleMic() }
 
         sectionTitle(root, "ACȚIUNI")
         val r2 = row(root, 6)
-        Tile(r2, "⌨", "Tastatură", "scrie pe PC") {
+        Tile(r2, R.drawable.lc_keyboard, "Tastatură", "scrie pe PC") {
             if (Engine.control == null) toast("Conectează-te mai întâi")
             else startActivity(Intent(this, KeyboardActivity::class.java))
         }
-        Tile(r2, "📋", "Trimite", "clipboard → PC") { clipToPc() }
-        Tile(r2, "📥", "Primește", "clipboard ← PC") {
+        Tile(r2, R.drawable.lc_monitor_up, "Trimite", "clipboard → PC") { clipToPc() }
+        Tile(r2, R.drawable.lc_monitor_down, "Primește", "clipboard ← PC") {
             Engine.control?.requestClipboard() ?: toast("Conectează-te mai întâi")
         }
 
@@ -286,28 +310,37 @@ class MainActivity : Activity() {
         sectionTitle(root, "ROTIRE ECRAN (TOT TELEFONUL)")
         val rot = card(root, 6)
         val rr = row(rot, 0)
-        val rotLabels = mapOf(Rotation.AUTO to "🔄 Auto", 0 to "⬆", 1 to "➡", 2 to "⬇ Întors", 3 to "⬅")
-        rotChips = Rotation.modes.map { (m, _) -> m to chip(rr, rotLabels[m]!!) { Rotation.set(this, m); refresh() } }
+        val rotUi = mapOf(
+            Rotation.AUTO to ("Auto" to R.drawable.lc_rotate_cw), 0 to ("" to R.drawable.lc_arrow_up),
+            1 to ("" to R.drawable.lc_arrow_right), 2 to ("Întors" to R.drawable.lc_arrow_down), 3 to ("" to R.drawable.lc_arrow_left),
+        )
+        rotChips = Rotation.modes.map { (m, _) ->
+            val (l, ic) = rotUi[m]!!
+            m to chip(rr, l, ic) { Rotation.set(this, m); refresh() }
+        }
         rotHint = text("", 12f, cSub).apply { setPadding(dp(4), dp(10), 0, 0) }
         rot.addView(rotHint)
 
         sectionTitle(root, "ÎNTÂRZIERE")
         val lat = card(root, 6)
         val pr = row(lat, 0)
-        autoChip = chip(pr, "🤖 Auto") { setAuto(true) }
-        presetChips = presets.map { (e, n, ms) -> ms to chip(pr, "$e $n") { setBuffer(ms) } }
+        autoChip = chip(pr, "Auto", R.drawable.lc_activity) { setAuto(true) }
+        presetChips = presets.map { (ic, n, ms) -> ms to chip(pr, n, ic) { setBuffer(ms) } }
         bufLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(12), 0, 0) }
         lat.addView(bufLabel)
         bufBar = slider(295, { p -> onBuffer(p + 5) }, { setAuto(false); save() })
         lat.addView(bufBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        lat.addView(text("🤖 Auto măsoară Wi-Fi-ul și alege singur cel mai mic buffer fără sacadări. Manual: mai mic = mai rapid.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
+        lat.addView(text("Auto măsoară Wi-Fi-ul și alege singur cel mai mic buffer fără sacadări. Manual: mai mic = mai rapid.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
 
         // ---- detalii
         details = text("", 12f, cText).apply { typeface = Typeface.MONOSPACE }
-        collapsible(root, "📊  Detalii conexiune", false, "openDetails").addView(details)
+        collapsible(root, "Detalii conexiune", R.drawable.lc_activity, false, "openDetails").addView(details)
+
+        // ---- previzualizarea widget-ului (încărcat exact ca în launcher; dacă e o eroare, o arătăm)
+        widgetBox = collapsible(root, "Widget", R.drawable.lc_smartphone, false, "openWidget")
 
         // ---- avansate
-        advanced = collapsible(root, "⚙  Setări avansate", false, "openAdvanced")
+        advanced = collapsible(root, "Setări avansate", R.drawable.lc_settings, false, "openAdvanced")
         swAuto = Switch(this).apply {
             text = "Conectare automată la deschidere"
             setTextColor(cText)
@@ -472,7 +505,7 @@ class MainActivity : Activity() {
     private fun connect() {
         save()
         val cfg = currentConfig()
-        if (cfg.host.isEmpty()) return toast("Scrie IP-ul PC-ului sau apasă 🔍")
+        if (cfg.host.isEmpty()) return toast("Scrie IP-ul PC-ului sau apasă lupa")
         val need = mutableListOf<String>()
         if (cfg.mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             need += Manifest.permission.RECORD_AUDIO
@@ -555,15 +588,34 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ stare
 
     private fun refreshRotation() {
-        val ok = Rotation.canWrite(this)
+        val ok = Rotation.canDraw(this)
         val cur = if (ok) Rotation.current(this) else Int.MIN_VALUE
         rotChips.forEach { (m, v) -> setChip(v, m == cur) }
         rotHint.text = if (ok) "Se aplică în tot telefonul. Mai rapid: în panoul de sus adaugă butonul „Ecran întors”."
-        else "Prima dată Android îți cere permisiunea „Modificare setări sistem” pentru AudioTransfer."
+        else "Prima dată Android îți cere permisiunea „Afișare peste alte aplicații” pentru AudioTransfer."
+    }
+
+    private fun refreshWidgetPreview() {
+        if (!this::widgetBox.isInitialized || widgetBox.visibility != View.VISIBLE) return
+        val now = System.currentTimeMillis()
+        if (now - widgetShownAt < 2000) return
+        widgetShownAt = now
+        widgetBox.removeAllViews()
+        try {
+            val host = android.widget.FrameLayout(this)
+            val v = StatusWidget.buildViews(this).apply(this, host)
+            widgetBox.addView(v, LinearLayout.LayoutParams(-1, dp(230)))
+            widgetBox.addView(text("Așa arată widget-ul. Îl adaugi ținând apăsat pe ecranul telefonului › Widget-uri › AudioTransfer.", 12f, cSub)
+                .apply { setPadding(dp(4), dp(10), 0, 0) })
+        } catch (e: Throwable) {
+            widgetBox.addView(text("Eroare la încărcarea widget-ului:\n${e.javaClass.simpleName}: ${e.message}\n${e.cause?.message ?: ""}", 12f, cRed)
+                .apply { setTextIsSelectable(true) })
+        }
     }
 
     private fun refresh() {
         refreshRotation()
+        refreshWidgetPreview()
         val s = Engine.current
         tileSpeaker.setActive(speaker, if (speaker) "pe telefon" else "oprit")
         tileMic.setActive(mic, if (mic) "către PC" else "oprit")
@@ -572,7 +624,7 @@ class MainActivity : Activity() {
             dot.setTextColor(cGray)
             stTitle.text = "Deconectat"
             val host = ip.text.toString().trim()
-            stSub.text = if (host.isEmpty()) "Apasă 🔍 ca să găsesc PC-ul" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
+            stSub.text = if (host.isEmpty()) "Apasă lupa ca să găsesc PC-ul" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
             pcBox.visibility = View.VISIBLE
             btnConnect.text = "Conectează"
             btnConnect.setTextColor(th.onAccent)
@@ -609,12 +661,12 @@ class MainActivity : Activity() {
             else -> {
                 dot.setTextColor(cGreen)
                 stTitle.text = "Conectat"
-                stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms" + if (s.cfg.speaker && st.output != "—") " · 🎧 ${st.output}" else ""
+                stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms" + if (s.cfg.speaker && st.output != "—") " · ${st.output}" else ""
             }
         }
 
         val sb = StringBuilder()
-        st.error?.let { sb.append("⚠ ").append(it).append('\n') }
+        st.error?.let { sb.append("").append(it).append('\n') }
         sb.append("PC:        ").append(st.currentHost).append('\n')
         sb.append("Ping:      ").append(if (st.rttMs < 0) "—" else "%.1f ms".format(st.rttMs)).append('\n')
         if (s.cfg.speaker) {

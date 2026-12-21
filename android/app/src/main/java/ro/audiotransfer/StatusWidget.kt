@@ -53,26 +53,26 @@ class StatusWidget : AppWidgetProvider() {
 
             v.setTextViewText(R.id.w_title, pc)
             if (s == null) {
-                v.setTextColor(R.id.w_dot, Color.parseColor("#6A6C70"))
+                v.setInt(R.id.w_dot, "setColorFilter", Color.parseColor("#6A6C70"))
                 v.setTextViewText(R.id.w_sub, "Deconectat")
                 v.setTextViewText(R.id.w_ping, "—")
-                v.setTextViewText(R.id.w_power, "⏻ Conectează")
+                v.setTextViewText(R.id.w_power_t, "Conectează")
                 v.setTextViewText(R.id.w_s_sound, if (speakerOn) "pornit" else "oprit")
                 v.setTextViewText(R.id.w_s_buf, if (p.getBoolean("bufAuto", true)) "auto" else "${p.getInt("buffer", 40)} ms")
                 v.setTextViewText(R.id.w_s_mic, if (micOn) "pornit" else "oprit")
                 v.setTextViewText(R.id.w_s_loss, "—")
-                v.setTextViewText(R.id.w_out, "Atinge ⏻ ca să te conectezi la ultimul PC")
+                v.setTextViewText(R.id.w_out, "Atinge Conectează pentru ultimul PC")
             } else {
                 val st = s.stats
                 val alive = st.lastPong > 0 && System.currentTimeMillis() - st.lastPong < 3000
-                v.setTextColor(R.id.w_dot, Color.parseColor(if (alive) "#34C759" else "#E09A1A"))
+                v.setInt(R.id.w_dot, "setColorFilter", Color.parseColor(if (alive) "#34C759" else "#E09A1A"))
                 v.setTextViewText(R.id.w_sub, when {
-                    alive -> "Conectat · ${st.currentHost}" + if (c?.connected == true) " · ⌨ gata" else ""
+                    alive -> "Conectat · ${st.currentHost}" + if (c?.connected == true) " · tastatura gata" else ""
                     st.searching -> "Caut PC-ul…"
                     else -> "PC-ul nu răspunde"
                 })
                 v.setTextViewText(R.id.w_ping, if (alive && st.rttMs >= 0) "%.0f ms".format(st.rttMs) else "—")
-                v.setTextViewText(R.id.w_power, "⏻ Oprește")
+                v.setTextViewText(R.id.w_power_t, "Oprește")
                 val playing = st.lastRx > 0 && System.currentTimeMillis() - st.lastRx < 1500
                 v.setTextViewText(R.id.w_s_sound, when {
                     !s.cfg.speaker -> "oprit"
@@ -83,11 +83,10 @@ class StatusWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.w_s_mic, if (s.cfg.mic) "${st.micPackets / 100}k pach." else "oprit")
                 val total = st.rxPackets + st.lost
                 v.setTextViewText(R.id.w_s_loss, if (total > 0) "%.1f%%".format(st.lost * 100.0 / total) else "0%")
-                v.setTextViewText(R.id.w_out, if (s.cfg.speaker) "🎧 Se aude pe: ${st.output}" else "Sunetul PC-ului e oprit")
+                v.setTextViewText(R.id.w_out, if (s.cfg.speaker) "Se aude pe: ${st.output}" else "Sunetul PC-ului e oprit")
             }
             // rotirea curentă
-            val rot = if (Rotation.canWrite(ctx)) Rotation.current(ctx) else Rotation.AUTO
-            v.setTextViewText(R.id.w_rot, if (rot == 2) "⟲ 180°" else "⟲")
+            val rot = if (Rotation.canDraw(ctx)) Rotation.current(ctx) else Rotation.AUTO
             v.setInt(R.id.w_rot, "setBackgroundResource", if (rot == 2) R.drawable.widget_btn_on else R.drawable.widget_btn)
             v.setInt(R.id.w_speaker, "setBackgroundResource", if (speakerOn) R.drawable.widget_btn_on else R.drawable.widget_btn)
             v.setInt(R.id.w_mic, "setBackgroundResource", if (micOn) R.drawable.widget_btn_on else R.drawable.widget_btn)

@@ -71,7 +71,10 @@ class KeyboardActivity : Activity() {
             setBackgroundColor(th.bg)
         }
         root.addView(TextView(this).apply {
-            text = "⌨  Tastatură PC"; textSize = 22f; setTextColor(th.text); setTypeface(typeface, Typeface.BOLD)
+            text = "Tastatură PC"; textSize = 22f; setTextColor(th.text); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = dp(10)
+            setCompoundDrawablesRelative(icon(R.drawable.lc_keyboard, th.text, 24), null, null, null)
         })
         status = TextView(this).apply { textSize = 13f; setTextColor(th.sub); setPadding(0, dp(2), 0, 0) }
         root.addView(status)
@@ -115,15 +118,15 @@ class KeyboardActivity : Activity() {
 
         // rândul 2: media + clipboard + opțiuni
         val r2 = row()
-        key(r2, "⏯") { special(Control.K_PLAY_PAUSE) }
-        key(r2, "⏮") { special(Control.K_PREV) }
-        key(r2, "⏭") { special(Control.K_NEXT) }
-        key(r2, "🔉") { special(Control.K_VOL_DOWN) }
-        key(r2, "🔊") { special(Control.K_VOL_UP) }
-        key(r2, "🔇") { special(Control.K_MUTE) }
-        key(r2, "📋→PC") { sendClipboard() }
-        key(r2, "PC→📋") { ctl?.requestClipboard() ?: notConnected() }
-        key(r2, "⌫ ecran") { flushAndClear() }
+        key(r2, "", R.drawable.lc_play) { special(Control.K_PLAY_PAUSE) }
+        key(r2, "", R.drawable.lc_skip_back) { special(Control.K_PREV) }
+        key(r2, "", R.drawable.lc_skip_forward) { special(Control.K_NEXT) }
+        key(r2, "", R.drawable.lc_volume_1) { special(Control.K_VOL_DOWN) }
+        key(r2, "", R.drawable.lc_volume_2) { special(Control.K_VOL_UP) }
+        key(r2, "", R.drawable.lc_volume_x) { special(Control.K_MUTE) }
+        key(r2, "Spre PC", R.drawable.lc_monitor_up) { sendClipboard() }
+        key(r2, "De la PC", R.drawable.lc_monitor_down) { ctl?.requestClipboard() ?: notConnected() }
+        key(r2, "Golește", R.drawable.lc_eraser) { flushAndClear() }
         root.addView(scroll(r2))
 
         val sw = Switch(this).apply {
@@ -175,10 +178,10 @@ class KeyboardActivity : Activity() {
         override fun run() {
             val c = ctl
             status.text = when {
-                c == null -> "⚠ Nu ești conectat la PC. Conectează-te din ecranul principal sau din widget."
-                !c.connected -> "⏳ Mă conectez la ${Engine.pcLabel(this@KeyboardActivity)}… (verifică dacă AudioTransfer rulează pe PC)"
-                wordMode -> "⌨ Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · cuvântul subliniat pleacă după ce îl alegi"
-                else -> "⌨ Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · literă cu literă"
+                c == null -> "Nu ești conectat la PC. Conectează-te din ecranul principal sau din widget."
+                !c.connected -> "Mă conectez la ${Engine.pcLabel(this@KeyboardActivity)}… (verifică dacă AudioTransfer rulează pe PC)"
+                wordMode -> "Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · cuvântul subliniat pleacă după ce îl alegi"
+                else -> "Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · literă cu literă"
             }
             ui.postDelayed(this, 500)
         }
@@ -191,10 +194,22 @@ class KeyboardActivity : Activity() {
 
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun scroll(v: View) = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(v) }
-    private fun key(parent: LinearLayout, label: String, onClick: () -> Unit): Button {
+    private fun icon(res: Int, color: Int, sizeDp: Int = 18): android.graphics.drawable.Drawable {
+        val d = resources.displayMetrics.density
+        return resources.getDrawable(res, theme).mutate().apply {
+            setTint(color)
+            setBounds(0, 0, (sizeDp * d).toInt(), (sizeDp * d).toInt())
+        }
+    }
+
+    private fun key(parent: LinearLayout, label: String, iconRes: Int? = null, onClick: () -> Unit): Button {
         val d = resources.displayMetrics.density
         val b = Button(this).apply {
             text = label
+            if (iconRes != null) {
+                setCompoundDrawablesRelative(icon(iconRes, th.text), null, null, null)
+                compoundDrawablePadding = if (label.isEmpty()) 0 else (6 * d).toInt()
+            }
             isAllCaps = false
             setTextColor(th.text)
             stateListAnimator = null

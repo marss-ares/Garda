@@ -171,7 +171,7 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
                         main.post {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("PC", text))
-                            Toast.makeText(ctx, "📋 Clipboard de la PC: ${text.take(40)}${if (text.length > 40) "…" else ""}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "Clipboard de la PC: ${text.take(40)}${if (text.length > 40) "…" else ""}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

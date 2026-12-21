@@ -149,6 +149,24 @@ const R: u8 = 4;
 const GREEN: egui::Color32 = egui::Color32::from_rgb(0x34, 0xC7, 0x59);
 const AMBER: egui::Color32 = egui::Color32::from_rgb(0xE0, 0x9A, 0x1A);
 
+/// Iconițe Lucide (https://lucide.dev, licență ISC): un font mic, adăugat ca rezervă,
+/// deci o iconiță se scrie direct în text, ca un caracter (ex. "\u{E1AB} Sunet").
+fn setup_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "lucide".into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../assets/lucide-subset.ttf")).tweak(egui::FontTweak {
+            scale: 1.05,
+            y_offset_factor: 0.08,
+            ..Default::default()
+        })),
+    );
+    for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        fonts.families.get_mut(&fam).unwrap().push("lucide".into());
+    }
+    ctx.set_fonts(fonts);
+}
+
 fn setup_style(ctx: &egui::Context) {
     let th = t();
     let mut v = if th.light { egui::Visuals::light() } else { egui::Visuals::dark() };
@@ -226,9 +244,9 @@ enum Tab {
 
 /// Presetări de întârziere pentru sunetul PC -> telefon.
 const PRESETS: [(&str, &str, u8, u32, u32); 3] = [
-    ("⚡ Minimă", "PCM, pachete de 2.5 ms (~1.6 Mbps, Wi-Fi bun)", CODEC_PCM16, 25, 0),
-    ("⚖ Normală", "Opus 128 kbps, pachete de 5 ms", CODEC_OPUS, 50, 128),
-    ("📶 Stabilă", "Opus 96 kbps, pachete de 10 ms (Wi-Fi aglomerat)", CODEC_OPUS, 100, 96),
+    ("\u{E1B4} Minimă", "PCM, pachete de 2.5 ms (~1.6 Mbps, Wi-Fi bun)", CODEC_PCM16, 25, 0),
+    ("\u{E212} Normală", "Opus 128 kbps, pachete de 5 ms", CODEC_OPUS, 50, 128),
+    ("\u{E1AE} Stabilă", "Opus 96 kbps, pachete de 10 ms (Wi-Fi aglomerat)", CODEC_OPUS, 100, 96),
 ];
 
 struct App {
@@ -326,11 +344,11 @@ impl App {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             for (t, name) in [
-                (Tab::Home, "🏠 Acasă"),
-                (Tab::Sound, "🔊 Sunet"),
-                (Tab::Mic, "🎤 Microfon"),
-                (Tab::Keyboard, "⌨ Tastatură"),
-                (Tab::Log, "📜 Jurnal"),
+                (Tab::Home, "\u{E0F5} Acasă"),
+                (Tab::Sound, "\u{E1AB} Sunet"),
+                (Tab::Mic, "\u{E118} Microfon"),
+                (Tab::Keyboard, "\u{E284} Tastatură"),
+                (Tab::Log, "\u{E45F} Jurnal"),
             ] {
                 if chip(ui, self.tab == t, name) {
                     self.tab = t;
@@ -369,10 +387,10 @@ impl App {
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    title(ui, "📥 Instalează AudioTransfer pe acest PC");
+                    title(ui, "\u{E0B2} Instalează AudioTransfer pe acest PC");
                     ui.label("Acum rulezi varianta portabilă. Instalat, apare în meniul de aplicații și nu mai trebuie pornit din Descărcări.");
                     ui.add_space(4.0);
-                    if primary(ui, "📥 Instalează (fără parolă)") {
+                    if primary(ui, "\u{E0B2} Instalează (fără parolă)") {
                         match install::install() {
                             Ok(bin) => {
                                 if self.autostart {
@@ -390,10 +408,10 @@ impl App {
         }
 
         card(ui, |ui| {
-            sub(ui, "Pe telefon apasă 🔍 sau scrie IP-ul:");
+            sub(ui, "Pe telefon apasă \u{E151} sau scrie IP-ul:");
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(&self.ip).size(32.0).strong().color(t().text));
-                let label = if self.copied.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { "✔ copiat" } else { "📋 Copiază" };
+                let label = if self.copied.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { "\u{E06C} copiat" } else { "\u{E085} Copiază" };
                 if ui.button(label).clicked() {
                     ui.ctx().copy_text(self.ip.clone());
                     self.copied = Some(std::time::Instant::now());
@@ -403,14 +421,14 @@ impl App {
                 sub(ui, format!("Alte IP-uri: {}", self.ips.join(", ")));
             }
             if self.ip == "necunoscut" || self.ip.is_empty() {
-                ui.colored_label(AMBER, "⚠ PC-ul nu pare conectat la rețea.");
+                ui.colored_label(AMBER, "\u{E193} PC-ul nu pare conectat la rețea.");
             }
             match self.sink.as_deref() {
                 Some(audio::VSINK) => {
-                    ui.colored_label(AMBER, "⚠ Ieșirea audio a PC-ului e „AudioTransfer-Iesire-Microfon”. Alege boxele sau căștile reale în setările de sunet.");
+                    ui.colored_label(AMBER, "\u{E193} Ieșirea audio a PC-ului e „AudioTransfer-Iesire-Microfon”. Alege boxele sau căștile reale în setările de sunet.");
                 }
                 None => {
-                    ui.colored_label(AMBER, "⚠ Nu găsesc nicio ieșire audio.");
+                    ui.colored_label(AMBER, "\u{E193} Nu găsesc nicio ieșire audio.");
                 }
                 _ => {}
             }
@@ -419,7 +437,7 @@ impl App {
 
         // dispozitive
         card(ui, |ui| {
-            title(ui, "📱 Dispozitive");
+            title(ui, "\u{E163} Dispozitive");
             let clients = s.clients.lock().unwrap().clone();
             if clients.is_empty() {
                 sub(ui, "Niciun telefon conectat. Deschide aplicația pe telefon, în același Wi-Fi.");
@@ -440,9 +458,9 @@ impl App {
                         let tag = |ui: &mut egui::Ui, on: bool, label: &str| {
                             ui.label(egui::RichText::new(label).color(if on { t().text } else { t().dim }));
                         };
-                        tag(ui, c.flags & F_WANT_SPEAKER != 0, "🔊 sunet");
-                        tag(ui, c.flags & F_SEND_MIC != 0, "🎤 microfon");
-                        tag(ui, kb.contains(&c.name), "⌨ tastatură");
+                        tag(ui, c.flags & F_WANT_SPEAKER != 0, "\u{E1AB} sunet");
+                        tag(ui, c.flags & F_SEND_MIC != 0, "\u{E118} microfon");
+                        tag(ui, kb.contains(&c.name), "\u{E284} tastatură");
                         sub(ui, format!("· trimise {} · mic {} (pierdute {})", c.sent_packets, c.mic_packets, c.mic_lost));
                     });
                 });
@@ -452,7 +470,7 @@ impl App {
 
         // presetări
         card(ui, |ui| {
-            title(ui, "⏱ Întârziere sunet PC → telefon");
+            title(ui, "\u{E1E0} Întârziere sunet PC → telefon");
             let mut st = *s.stream.lock().unwrap();
             ui.horizontal(|ui| {
                 for (name, _, codec, frame, br) in PRESETS {
@@ -470,7 +488,7 @@ impl App {
                 .iter()
                 .find(|p| st.codec == p.2 && st.frame_tenth_ms == p.3 && (p.2 == CODEC_PCM16 || st.bitrate_kbps == p.4))
                 .map(|p| p.1.to_string())
-                .unwrap_or_else(|| "Setare personalizată (vezi tab-ul 🔊 Sunet)".into());
+                .unwrap_or_else(|| "Setare personalizată (vezi tab-ul \u{E1AB} Sunet)".into());
             sub(ui, desc);
             *s.stream.lock().unwrap() = st;
         });
@@ -478,12 +496,12 @@ impl App {
 
         // acțiuni rapide
         card(ui, |ui| {
-            title(ui, "⚡ Rapid");
+            title(ui, "\u{E1B4} Rapid");
             ui.horizontal(|ui| {
                 if let Some(ctl) = engine.control.clone() {
-                    if primary(ui, "📋 Trimite clipboard-ul la telefon") {
+                    if primary(ui, "\u{E085} Trimite clipboard-ul la telefon") {
                         let n = ctl.push_clipboard();
-                        s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("📋 Clipboard trimis la {n} telefon(oane)") });
+                        s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("\u{E085} Clipboard trimis la {n} telefon(oane)") });
                     }
                 }
                 if ui.checkbox(&mut self.autostart, "Pornește automat la login").changed() {
@@ -491,7 +509,7 @@ impl App {
                         s.log(format!("Nu pot seta pornirea automată: {e}"));
                     }
                 }
-                if install::is_user_install() && ui.button("🗑 Dezinstalează").clicked() {
+                if install::is_user_install() && ui.button("\u{E18E} Dezinstalează").clicked() {
                     let _ = set_autostart(false);
                     match install::uninstall() {
                         Ok(()) => {
@@ -505,7 +523,7 @@ impl App {
         });
         ui.add_space(4.0);
         card(ui, |ui| {
-            title(ui, "🎨 Temă");
+            title(ui, "\u{E1DD} Temă");
             ui.horizontal(|ui| {
                 let cur = THEME.load(std::sync::atomic::Ordering::Relaxed);
                 for (i, th) in THEMES.iter().enumerate() {
@@ -524,7 +542,7 @@ impl App {
         let s = engine.shared.clone();
         let mut st = *s.stream.lock().unwrap();
         card(ui, |ui| {
-            title(ui, "🔊 Sunetul PC-ului pe telefon");
+            title(ui, "\u{E1AB} Sunetul PC-ului pe telefon");
             sub(ui, "Setările se aplică imediat. Buffer-ul de redare se alege pe telefon.");
             ui.add_space(6.0);
             egui::Grid::new("stream").num_columns(2).spacing([18.0, 12.0]).show(ui, |ui| {
@@ -579,15 +597,15 @@ impl App {
         let s = engine.shared.clone();
         let mut ms = *s.mic.lock().unwrap();
         card(ui, |ui| {
-            title(ui, "🎤 Microfonul telefonului pe PC");
+            title(ui, "\u{E118} Microfonul telefonului pe PC");
             sub(ui, "Codecul și mărimea pachetului se aleg pe telefon (Setări avansate).");
             ui.add_space(6.0);
             let status = s.status.lock().unwrap();
             egui::Grid::new("mic").num_columns(2).spacing([18.0, 12.0]).show(ui, |ui| {
                 ui.label("Buffer");
                 ui.horizontal(|ui| {
-                    if chip(ui, ms.auto_buffer, "🤖 Auto") { ms.auto_buffer = true; }
-                    if chip(ui, !ms.auto_buffer, "✋ Manual") { ms.auto_buffer = false; }
+                    if chip(ui, ms.auto_buffer, "\u{E412} Auto") { ms.auto_buffer = true; }
+                    if chip(ui, !ms.auto_buffer, "\u{E1D7} Manual") { ms.auto_buffer = false; }
                 });
                 ui.end_row();
                 ui.label("");
@@ -630,7 +648,7 @@ impl App {
             (k.describe(), k.is_uinput())
         };
         card(ui, |ui| {
-            title(ui, "⌨ Telefonul ca tastatură");
+            title(ui, "\u{E284} Telefonul ca tastatură");
             ui.add_space(4.0);
             egui::Grid::new("kb").num_columns(2).spacing([18.0, 12.0]).show(ui, |ui| {
                 ui.label("Tastatură");
@@ -647,7 +665,7 @@ impl App {
             if !uinput {
                 ui.add_space(8.0);
                 sub(ui, "Pentru cea mai bună tastatură (merge pe X11 și Wayland) activeaz-o o singură dată:");
-                if primary(ui, "🔑 Activează tastatura (cere parola)") {
+                if primary(ui, "\u{E4A3} Activează tastatura (cere parola)") {
                     let (ctl2, s2) = (ctl.clone(), s.clone());
                     std::thread::spawn(move || match input::enable_uinput_access() {
                         Ok(true) => {
@@ -662,7 +680,7 @@ impl App {
         });
         ui.add_space(4.0);
         card(ui, |ui| {
-            title(ui, "📋 Clipboard");
+            title(ui, "\u{E085} Clipboard");
             let last = ctl.last_clip_in.lock().unwrap().clone();
             let preview: String = last.chars().take(200).collect();
             sub(ui, "Ultimul primit de la telefon:");
@@ -670,9 +688,9 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.label(if last.is_empty() { "—".to_string() } else { preview });
             });
-            if primary(ui, "📋 Trimite clipboard-ul PC-ului la telefon") {
+            if primary(ui, "\u{E085} Trimite clipboard-ul PC-ului la telefon") {
                 let n = ctl.push_clipboard();
-                s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("📋 Clipboard trimis la {n} telefon(oane)") });
+                s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("\u{E085} Clipboard trimis la {n} telefon(oane)") });
             }
         });
     }
@@ -682,8 +700,8 @@ impl App {
     fn log(&mut self, ui: &mut egui::Ui) {
         let Some(engine) = &self.engine else { return };
         card(ui, |ui| {
-            title(ui, "📜 Jurnal");
-            if ui.button("📋 Copiază tot").clicked() {
+            title(ui, "\u{E45F} Jurnal");
+            if ui.button("\u{E085} Copiază tot").clicked() {
                 let t: Vec<String> = engine.shared.log.lock().unwrap().iter().cloned().collect();
                 ui.ctx().copy_text(t.join("\n"));
             }
@@ -719,6 +737,7 @@ fn main() -> eframe::Result {
         opts,
         Box::new(|cc| {
             load_theme();
+            setup_fonts(&cc.egui_ctx);
             setup_style(&cc.egui_ctx);
             Ok(Box::new(App::new()))
         }),

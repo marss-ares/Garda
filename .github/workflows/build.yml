@@ -21,8 +21,8 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon testReleaseUnitTest
       - name: Test report
-        if: failure()
-        run: find android/app/build/test-results -name "*.xml" -exec cat {} \; | head -200
+        if: always()
+        run: find android/app/build/test-results -name "*.xml" -exec grep -h -A20 "<testsuite" {} \; | head -120
       - name: Build APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
