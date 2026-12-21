@@ -171,6 +171,12 @@ fn have(cmd: &str) -> bool {
     Command::new("sh").arg("-c").arg(format!("command -v {cmd} >/dev/null 2>&1")).status().is_ok_and(|s| s.success())
 }
 
+/// wtype merge doar pe compozitoare wlroots (Sway, Hyprland…), nu pe GNOME / KDE.
+fn wtype_works() -> bool {
+    let d = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+    !(d.contains("gnome") || d.contains("kde") || d.contains("plasma")) && have("wtype")
+}
+
 fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
         || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland")
@@ -196,7 +202,7 @@ impl Keyboard {
         let wayland = is_wayland();
         let unicode_helper = if !wayland && have("xdotool") {
             Some("xdotool")
-        } else if wayland && have("wtype") {
+        } else if wayland && wtype_works() {
             Some("wtype")
         } else {
             None
@@ -208,7 +214,7 @@ impl Keyboard {
                     Backend::Xdotool
                 } else if have("ydotool") {
                     Backend::Ydotool
-                } else if wayland && have("wtype") {
+                } else if wayland && wtype_works() {
                     Backend::Wtype
                 } else {
                     Backend::None
@@ -373,23 +379,40 @@ fn tap(dev: &mut VirtualDevice, key: u16, mods: u8) {
     let _ = dev.emit(&up);
 }
 
+static PASTE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PASTE_SAVED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 fn type_unicode(dev: &mut VirtualDevice, helper: Option<&str>, s: &str, clip: &Clip) {
     match helper {
         Some("xdotool") => run("xdotool", &["type", "--delay", xdo_delay(s), "--", s]),
         Some("wtype") => run("wtype", &["--", s]),
         _ => {
-            // fără ajutor: punem textul în clipboard și apăsăm Ctrl+V, apoi refacem clipboard-ul
-            let old = clip.get();
-            clip.set(s.to_string());
-            thread::sleep(Duration::from_millis(40));
-            tap(dev, 47 /* V */, MOD_CTRL);
-            if let Some(old) = old {
-                let c = clip.clone();
-                thread::spawn(move || {
-                    thread::sleep(Duration::from_millis(400));
-                    c.set(old);
-                });
+            // fără ajutor: punem textul în clipboard și apăsăm Ctrl+V, apoi refacem clipboard-ul.
+            // Clipboard-ul original îl salvăm o singură dată pe „rafală” și îl punem la loc doar
+            // după ce nu mai lipim nimic o vreme. Altfel, la scris rapid, restaurarea veche
+            // ar suprascrie cuvântul următor înainte să fie lipit.
+            use std::sync::atomic::Ordering::SeqCst;
+            {
+                let mut saved = PASTE_SAVED.lock().unwrap();
+                if saved.is_none() {
+                    *saved = Some(clip.get().unwrap_or_default());
+                }
             }
+            let my_gen = PASTE_GEN.fetch_add(1, SeqCst) + 1;
+            clip.set_wait(s.to_string());
+            thread::sleep(Duration::from_millis(30));
+            tap(dev, 47 /* V */, MOD_CTRL);
+            // aplicația cere conținutul clipboard-ului asincron: îi lăsăm timp înainte de următoarele taste
+            thread::sleep(Duration::from_millis(80));
+            let c = clip.clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(800));
+                if PASTE_GEN.load(SeqCst) == my_gen {
+                    if let Some(old) = PASTE_SAVED.lock().unwrap().take() {
+                        c.set(old);
+                    }
+                }
+            });
         }
     }
 }

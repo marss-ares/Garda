@@ -9,7 +9,9 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -17,34 +19,47 @@ import android.view.WindowManager
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
-/** Telefonul ca tastatură pentru PC: ce scrii aici apare imediat pe PC. */
+/**
+ * Telefonul ca tastatură pentru PC.
+ *
+ * Tastatura telefonului scrie într-un câmp de text real (așa merg corect sugestiile, corecturile,
+ * swipe-ul și orice tastatură). După fiecare schimbare comparăm textul cu ce am trimis deja pe PC
+ * și trimitem doar diferența: Backspace-uri + literele noi.
+ *  - „Cuvânt cu cuvânt”: cuvântul în lucru (subliniat de tastatură) NU pleacă pe PC până nu e ales.
+ *  - „Literă cu literă”: totul pleacă imediat.
+ */
 class KeyboardActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
-    private lateinit var input: RemoteInput
-    private lateinit var echo: TextView
+    private lateinit var edit: PcEdit
     private lateinit var status: TextView
     private lateinit var btnCtrl: Button
     private lateinit var btnAlt: Button
     private lateinit var btnWin: Button
     private var mods = 0
-    private val echoBuf = StringBuilder()
-    /** cuvântul în lucru (mod cu sugestii): se vede pe telefon, ajunge pe PC după ce îl alegi */
-    private var pending = ""
+    private var wordMode = true
     private val th by lazy { Themes.current(this) }
     private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
+
+    /** Textul care se află deja pe PC (din câmpul nostru). */
+    private var sent = ""
+    private var syncPosted = false
+    private var resetting = false
 
     private val ctl get() = Engine.control
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        @Suppress("DEPRECATION")
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -61,19 +76,23 @@ class KeyboardActivity : Activity() {
         status = TextView(this).apply { textSize = 13f; setTextColor(th.sub); setPadding(0, dp(2), 0, 0) }
         root.addView(status)
 
-        echo = TextView(this).apply {
+        wordMode = prefs.getBoolean("kbSuggest", true)
+        edit = PcEdit(this).apply {
             textSize = 20f
-            typeface = Typeface.MONOSPACE
-            gravity = Gravity.BOTTOM
+            gravity = Gravity.TOP or Gravity.START
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextColor(th.text)
             setHintTextColor(th.dim)
             background = GradientDrawable().apply { cornerRadius = 6 * d; setColor(th.card) }
-            hint = "Atinge aici și scrie. Textul apare direct pe PC, în fereastra activă."
+            hint = "Atinge aici și scrie. Textul apare pe PC, în fereastra activă."
+            applyMode()
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: Editable?) = scheduleSync()
+            })
         }
-        input = RemoteInput(this).apply { addView(echo, LinearLayout.LayoutParams(-1, -1)) }
-        root.addView(input, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8); bottomMargin = dp(8) })
-        input.setOnClickListener { showIme() }
+        root.addView(edit, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
         // rândul 1: modificatori și navigare
         val r1 = row()
@@ -104,31 +123,45 @@ class KeyboardActivity : Activity() {
         key(r2, "🔇") { special(Control.K_MUTE) }
         key(r2, "📋→PC") { sendClipboard() }
         key(r2, "PC→📋") { ctl?.requestClipboard() ?: notConnected() }
-        key(r2, "⌫ ecran") { echoBuf.clear(); showEcho() }
+        key(r2, "⌫ ecran") { flushAndClear() }
         root.addView(scroll(r2))
 
         val sw = Switch(this).apply {
             text = "Sugestii: cuvânt cu cuvânt (alegi sugestia, apoi ajunge pe PC)"
             setTextColor(th.sub)
             textSize = 13f
-            isChecked = prefs.getBoolean("kbSuggest", true)
+            isChecked = wordMode
             setOnCheckedChangeListener { _, on ->
-                // cuvântul neterminat pleacă pe PC înainte de schimbarea modului
-                if (pending.isNotEmpty()) { ctl?.text(pending); echoBuf.append(pending); onComposing("") }
+                flushAndClear() // cuvântul neterminat pleacă pe PC înainte de schimbarea modului
+                wordMode = on
                 prefs.edit().putBoolean("kbSuggest", on).apply()
-                input.suggestions = on
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(input)
+                edit.applyMode()
+                imm().restartInput(edit)
             }
         }
-        input.suggestions = sw.isChecked
         root.addView(sw)
 
         setContentView(root)
     }
 
+    private fun imm() = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+
+    private fun EditText.applyMode() {
+        inputType = if (wordMode) {
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        } else {
+            // fără compunere: fiecare literă vine imediat
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        isSingleLine = false
+    }
+
     override fun onResume() {
         super.onResume()
-        input.requestFocus()
+        edit.requestFocus()
         ui.postDelayed({ showIme() }, 150)
         ui.post(tick)
     }
@@ -144,15 +177,16 @@ class KeyboardActivity : Activity() {
             status.text = when {
                 c == null -> "⚠ Nu ești conectat la PC. Conectează-te din ecranul principal sau din widget."
                 !c.connected -> "⏳ Mă conectez la ${Engine.pcLabel(this@KeyboardActivity)}… (verifică dacă AudioTransfer rulează pe PC)"
-                else -> "⌨ Scrii pe ${Engine.pcLabel(this@KeyboardActivity)}"
+                wordMode -> "⌨ Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · cuvântul subliniat pleacă după ce îl alegi"
+                else -> "⌨ Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · literă cu literă"
             }
             ui.postDelayed(this, 500)
         }
     }
 
     private fun showIme() {
-        input.requestFocus()
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        edit.requestFocus()
+        imm().showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
     }
 
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -169,7 +203,7 @@ class KeyboardActivity : Activity() {
                 GradientDrawable().apply { cornerRadius = 4 * d; setColor(th.tile) }, null
             )
             minWidth = 0; minimumWidth = 0
-            setPadding((14 * resources.displayMetrics.density).toInt(), 0, (14 * resources.displayMetrics.density).toInt(), 0)
+            setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
             isFocusable = false // ca tastatura telefonului să rămână deschisă
             setOnClickListener { onClick() }
         }
@@ -193,8 +227,10 @@ class KeyboardActivity : Activity() {
         }
     }
 
+    /** Tastă specială: întâi termină ce e scris (inclusiv cuvântul în lucru), apoi trimite tasta. */
     private fun special(code: Int) {
         val c = ctl ?: return notConnected()
+        flushAndClear()
         c.key(code, mods)
         if (mods != 0) { mods = 0; refreshMods() }
     }
@@ -211,181 +247,99 @@ class KeyboardActivity : Activity() {
         Toast.makeText(this, "📋 Trimis la PC", Toast.LENGTH_SHORT).show()
     }
 
-    // ---- ce vine de la tastatura telefonului
+    // ------------------------------------------------------------ sincronizarea cu PC-ul
 
-    /** Textul de pe ecran: ce s-a trimis + cuvântul în lucru (subliniat, în culoarea temei). */
-    private fun showEcho() {
-        val sp = android.text.SpannableStringBuilder(echoBuf)
-        if (pending.isNotEmpty()) {
-            val st = sp.length
-            sp.append(pending)
-            sp.setSpan(android.text.style.UnderlineSpan(), st, sp.length, 0)
-            sp.setSpan(android.text.style.ForegroundColorSpan(th.accent), st, sp.length, 0)
-        }
-        echo.text = sp
+    fun scheduleSync() {
+        if (resetting || syncPosted) return
+        syncPosted = true
+        // după ce tastatura termină toată seria de modificări (ex. alegerea unei sugestii)
+        ui.post { syncPosted = false; sync(false) }
     }
 
-    fun onComposing(w: String) {
-        pending = w
-        showEcho()
+    /** Ce ar trebui să fie pe PC acum. */
+    private fun target(all: Boolean): String {
+        val e = edit.text ?: return ""
+        if (all || !wordMode) return e.toString()
+        val cs = BaseInputConnection.getComposingSpanStart(e)
+        return if (cs >= 0) e.subSequence(0, cs).toString() else e.toString()
     }
 
-    fun onText(t: String) {
+    private fun sync(all: Boolean) {
+        if (resetting) return
         val c = ctl ?: return
-        if (mods != 0 && t.length == 1 && t[0] != ' ') {
-            c.combo(mods, t[0])
+        val want = target(all)
+        if (want == sent) return
+        var p = 0
+        while (p < sent.length && p < want.length && sent[p] == want[p]) p++
+        // nu tăiem o pereche surogat (emoji) la jumătate
+        if (p > 0 && p < sent.length && Character.isLowSurrogate(sent[p])) p--
+        val removed = sent.substring(p)
+        val added = want.substring(p)
+        val back = removed.codePointCount(0, removed.length)
+
+        if (mods != 0 && back == 0 && added.codePointCount(0, added.length) == 1 && added != " " && added != "\n") {
+            // Ctrl/Alt/Win + literă: combinație, nu text; o scoatem și din câmp
+            c.combo(mods, added[0])
             mods = 0; refreshMods()
-        } else {
-            c.text(t)
+            resetting = true
+            edit.text?.delete(p, p + added.length)
+            resetting = false
+            return
         }
-        echoBuf.append(t)
-        if (echoBuf.length > 2000) echoBuf.delete(0, echoBuf.length - 1500)
-        showEcho()
+        repeat(back) { c.key(Control.K_BACKSPACE, 0) }
+        if (added.isNotEmpty()) c.text(added)
+        sent = want
+
+        // după Enter (și fără cuvânt în lucru) golim câmpul, ca să nu crească la nesfârșit
+        if (want.endsWith("\n") && want.length == (edit.text?.length ?: 0)) clearField()
     }
 
-    fun onBackspace(n: Int) {
-        val c = ctl ?: return
-        repeat(n) { c.key(Control.K_BACKSPACE, 0) }
-        echoBuf.setLength(maxOf(0, echoBuf.length - n))
-        showEcho()
+    /** Backspace când câmpul e gol: șterge pe PC ce era scris înainte. */
+    fun remoteBackspace() {
+        ctl?.key(Control.K_BACKSPACE, 0) ?: notConnected()
     }
 
-    fun onKey(code: Int) {
-        if (code == Control.K_ENTER) { echoBuf.append('\n'); showEcho() }
-        special(code)
+    private fun clearField() {
+        resetting = true
+        edit.text?.clear()
+        sent = ""
+        resetting = false
+        imm().restartInput(edit)
     }
 
-    /**
-     * Vederea care primește tastatura telefonului. Nu ține text: trimite diferențele.
-     * Cu sugestii, Gboard „compune” cuvântul și îl schimbă din mers; trimitem doar ce s-a schimbat
-     * (Backspace-uri + literele noi), deci pe PC apare la fel ca pe telefon.
-     */
-    class RemoteInput(private val act: KeyboardActivity) : LinearLayout(act) {
-        var suggestions = false
-        private var composing = ""
+    private fun flushAndClear() {
+        sync(true)
+        clearField()
+    }
 
-        init {
-            isFocusable = true
-            isFocusableInTouchMode = true
-        }
+    /** Câmpul de text: anunță activitatea după orice operație a tastaturii. */
+    class PcEdit(private val act: KeyboardActivity) : EditText(act) {
+        override fun onCreateInputConnection(out: EditorInfo): InputConnection? {
+            val base = super.onCreateInputConnection(out) ?: return null
+            return object : InputConnectionWrapper(base, true) {
+                private fun <T> after(r: T): T { act.scheduleSync(); return r }
 
-        override fun onCheckIsTextEditor() = true
+                override fun commitText(text: CharSequence?, pos: Int) = after(super.commitText(text, pos))
+                override fun setComposingText(text: CharSequence?, pos: Int) = after(super.setComposingText(text, pos))
+                override fun setComposingRegion(start: Int, end: Int) = after(super.setComposingRegion(start, end))
+                override fun finishComposingText() = after(super.finishComposingText())
+                override fun endBatchEdit() = after(super.endBatchEdit())
 
-        override fun onCreateInputConnection(out: EditorInfo): InputConnection {
-            composing = ""
-            out.inputType = if (suggestions) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            } else {
-                // fără compunere: fiecare literă vine imediat
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            }
-            out.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
-            out.initialSelStart = 0
-            out.initialSelEnd = 0
-            return object : BaseInputConnection(this, false) {
-                private fun replaceComposing(new: String) {
-                    if (suggestions) {
-                        // cuvânt cu cuvânt: nu trimitem încă, doar arătăm pe telefon
-                        composing = new
-                        act.onComposing(new)
-                        return
-                    }
-                    val old = composing
-                    var p = 0
-                    while (p < old.length && p < new.length && old[p] == new[p]) p++
-                    if (old.length > p) act.onBackspace(old.length - p)
-                    if (new.length > p) act.onText(new.substring(p))
-                    composing = new
-                }
-
-                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                    val t = text?.toString() ?: ""
-                    if (suggestions) {
-                        // cuvântul ales (sau corectat de tastatură) pleacă acum pe PC, întreg
-                        composing = ""
-                        act.onComposing("")
-                        if (t == "\n") act.onKey(Control.K_ENTER) else act.onText(t)
+                override fun deleteSurroundingText(before: Int, afterLen: Int): Boolean {
+                    if ((text?.length ?: 0) == 0 && before > 0) {
+                        repeat(before) { act.remoteBackspace() }
                         return true
                     }
-                    if (t == "\n") {
-                        replaceComposing(""); composing = ""
-                        act.onKey(Control.K_ENTER)
-                    } else {
-                        replaceComposing(t)
-                        composing = ""
-                    }
-                    return true
-                }
-
-                override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                    replaceComposing(text?.toString() ?: "")
-                    return true
-                }
-
-                override fun finishComposingText(): Boolean {
-                    if (suggestions && composing.isNotEmpty()) {
-                        val w = composing
-                        composing = ""
-                        act.onComposing("")
-                        act.onText(w)
-                    }
-                    composing = ""
-                    return true
-                }
-
-                override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                    if (suggestions && composing.isNotEmpty() && beforeLength > 0) {
-                        composing = composing.dropLast(beforeLength)
-                        act.onComposing(composing)
-                        return true
-                    }
-                    if (beforeLength > 0) {
-                        val fromComposing = minOf(beforeLength, composing.length)
-                        composing = composing.dropLast(fromComposing)
-                        act.onBackspace(beforeLength)
-                    }
-                    repeat(afterLength) { act.onKey(Control.K_DELETE) }
-                    return true
+                    return after(super.deleteSurroundingText(before, afterLen))
                 }
 
                 override fun sendKeyEvent(event: KeyEvent): Boolean {
-                    if (event.action != KeyEvent.ACTION_DOWN) return true
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_DEL -> {
-                            if (suggestions && composing.isNotEmpty()) {
-                                composing = composing.dropLast(1); act.onComposing(composing)
-                            } else { composing = ""; act.onBackspace(1) }
-                        }
-                        KeyEvent.KEYCODE_FORWARD_DEL -> act.onKey(Control.K_DELETE)
-                        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            finishComposingText()
-                            act.onKey(Control.K_ENTER)
-                        }
-                        KeyEvent.KEYCODE_TAB -> act.onKey(Control.K_TAB)
-                        KeyEvent.KEYCODE_ESCAPE -> act.onKey(Control.K_ESC)
-                        KeyEvent.KEYCODE_DPAD_LEFT -> act.onKey(Control.K_LEFT)
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> act.onKey(Control.K_RIGHT)
-                        KeyEvent.KEYCODE_DPAD_UP -> act.onKey(Control.K_UP)
-                        KeyEvent.KEYCODE_DPAD_DOWN -> act.onKey(Control.K_DOWN)
-                        KeyEvent.KEYCODE_MOVE_HOME -> act.onKey(Control.K_HOME)
-                        KeyEvent.KEYCODE_MOVE_END -> act.onKey(Control.K_END)
-                        else -> {
-                            val u = event.unicodeChar
-                            if (u != 0) act.onText(String(Character.toChars(u)))
-                        }
+                    if (event.keyCode == KeyEvent.KEYCODE_DEL && (text?.length ?: 0) == 0) {
+                        if (event.action == KeyEvent.ACTION_DOWN) act.remoteBackspace()
+                        return true
                     }
-                    return true
+                    return after(super.sendKeyEvent(event))
                 }
-
-                override fun performEditorAction(actionCode: Int): Boolean {
-                    finishComposingText()
-                    act.onKey(Control.K_ENTER)
-                    return true
-                }
-
-                // editorul pare mereu gol: Backspace-ul vine ca tastă, nu ca ștergere de text
-                override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = composing
-                override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
             }
         }
     }
