@@ -117,10 +117,24 @@ class LauncherSettingsActivity : Activity() {
         root.addView(text("Setări", 26f, th.text, true))
 
         val home = section("Ecran principal", R.drawable.lc_smartphone)
-        home.addView(text("Ca Garda să fie ecranul tău principal, alege-o ca aplicație „Ecran de pornire”.", 13f, th.sub))
-        action(home, "Setează Garda ca ecran principal", R.drawable.lc_check) {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        if (DefaultHome.isDefault(this)) {
+            home.addView(text("Garda e ecranul tău principal.", 14f, th.text).apply {
+                setCompoundDrawablesRelative(resources.getDrawable(R.drawable.lc_check, theme).mutate().apply { setTint(th.accent); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+                compoundDrawablePadding = dp(10)
+            })
+        } else {
+            home.addView(text("Garda nu e încă ecranul principal. Apasă mai jos și alege Garda.", 13f, th.sub))
+            action(home, "Setează Garda ca ecran principal", R.drawable.lc_check) { DefaultHome.request(this) }
         }
+
+        home.addView(text("Bara de litere (marginea din dreapta)", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        val mode = lp.getString("alphaMode", "list")
+        chips(home, listOf("Listă completă" to (mode != "panel"), "Panou (alegi direct)" to (mode == "panel"))) {
+            lp.edit().putString("alphaMode", if (it == 0) "list" else "panel").apply(); build()
+        }
+        home.addView(text(if (mode != "panel") "Tragi pe litere și lista cu toate aplicațiile se derulează la litera aceea; apoi atingi aplicația."
+            else "Tragi pe litere, apare panoul cu aplicațiile literei; tragi degetul pe aplicație și ridici, ca s-o deschizi.", 12f, th.sub)
+            .apply { setPadding(0, dp(6), 0, 0) })
 
         val tandem = section("Tandem · legătura cu PC-ul", R.drawable.lc_monitor)
         tandem.addView(text("Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură, clipboard și rotirea ecranului.", 13f, th.sub))
@@ -219,6 +233,23 @@ class LauncherSettingsActivity : Activity() {
         }
 
         val look = section("Aspect", R.drawable.lc_palette)
+        val packs = IconPacks.installed(this)
+        val curPack = IconPacks.current(this)
+        val curLabel = packs.firstOrNull { it.pkg == curPack }?.label ?: "Iconițele aplicațiilor"
+        action(look, "Pachet de iconițe: $curLabel", R.drawable.lc_layout_grid) {
+            val names = arrayOf("Iconițele aplicațiilor (implicit)") + packs.map { it.label } + arrayOf("Caută pachete în Play Store…")
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Pachet de iconițe")
+                .setItems(names) { _, i ->
+                    when {
+                        i == 0 -> IconPacks.set(this, "")
+                        i <= packs.size -> IconPacks.set(this, packs[i - 1].pkg)
+                        else -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon pack&c=apps"))) }
+                    }
+                    build()
+                }
+                .show()
+        }
         switch(look, "Iconițe lângă nume", "showIcons", true)
         look.addView(text("Mărimea textului", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
         val sizes = listOf("Mic" to 20, "Mediu" to 26, "Mare" to 32)

@@ -34,6 +34,14 @@ class LauncherTest {
     }
 
     @Test
+    fun panelModeAndIconPack() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("launcher", 0).edit().putString("alphaMode", "panel").putString("iconPack", "nu.exista").commit()
+        Robolectric.buildActivity(LauncherActivity::class.java).setup()
+        Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup()
+    }
+
+    @Test
     fun settingsStart() {
         Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup()
     }

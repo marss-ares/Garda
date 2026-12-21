@@ -60,6 +60,7 @@ class LauncherActivity : Activity() {
     private lateinit var drawer: LinearLayout
     private lateinit var search: EditText
     private lateinit var listView: ListView
+    private lateinit var fab: ImageView
     private val adapter = DrawerAdapter()
 
     private var panelApps: List<AppEntry> = emptyList()
@@ -116,6 +117,7 @@ class LauncherActivity : Activity() {
         Notifs.startMedia(this)
         rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem, widget-uri)
         Weather.refresh(this) { refreshLive() }
+        askDefaultOnce()
     }
 
     override fun onPause() {
@@ -128,6 +130,13 @@ class LauncherActivity : Activity() {
         super.onNewIntent(intent)
         closeDrawer()
         handleIntent(intent)
+    }
+
+    /** Prima dată: Garda cere să devină ecranul principal (o singură dată; din Setări oricând). */
+    private fun askDefaultOnce() {
+        if (prefs.getBoolean("askedDefault", false) || DefaultHome.isDefault(this)) return
+        prefs.edit().putBoolean("askedDefault", true).apply()
+        root.postDelayed({ DefaultHome.request(this) }, 600)
     }
 
     private fun handleIntent(i: Intent?) {
@@ -149,7 +158,7 @@ class LauncherActivity : Activity() {
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-        setShadowLayer(6f, 0f, 1f, 0x66000000)
+        setShadowLayer(3f, 0f, 1f, 0x55000000)
     }
 
     private fun iconButton(res: Int, color: Int = textOnWall, onClick: () -> Unit) = ImageView(this).apply {
@@ -167,13 +176,12 @@ class LauncherActivity : Activity() {
         // antet: ceas, dată, căutare
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
         val clockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        clock = tv("", 56f).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
-        date = tv("", 15f, subOnWall)
+        clock = tv("", 42f).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = -0.02f }
+        date = tv("", 14f, subOnWall).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
         info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, 0) }
         clockBox.addView(clock); clockBox.addView(date); clockBox.addView(info)
         clockBox.setOnClickListener { openClockApp() }
         header.addView(clockBox, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(iconButton(R.drawable.lc_search) { openDrawer(null, true) }, LinearLayout.LayoutParams(dp(44), dp(44)))
         home.addView(header)
 
         // widget-uri (muzică, numărători, widget-uri din alte aplicații) + favorite jos
@@ -204,7 +212,8 @@ class LauncherActivity : Activity() {
         // lista cu toate aplicațiile + căutare
         drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(th.bg and 0x00FFFFFF or (0xF2 shl 24))
+            // peste imaginea de fundal, întunecată, ca lista să se citească bine
+            setBackgroundColor(0xE0101112.toInt())
             setPadding(dp(16), dp(12), dp(40), 0)
             visibility = View.GONE
             isClickable = true
@@ -217,9 +226,11 @@ class LauncherActivity : Activity() {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO
-            background = GradientDrawable().apply { setColor(th.tile); cornerRadius = 6 * d }
+            background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 6 * d }
+            setTextColor(Color.WHITE); setHintTextColor(0x99FFFFFF.toInt())
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.lc_search, th.sub), null, null, null)
+            visibility = View.GONE
+            setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.lc_search, 0xCCFFFFFF.toInt()), null, null, null)
             compoundDrawablePadding = dp(10)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -243,13 +254,25 @@ class LauncherActivity : Activity() {
         drawer.addView(listView, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
         root.addView(drawer, FrameLayout.LayoutParams(-1, -1))
 
+        // butonul de căutare din colțul de jos (în listă): deschide căutarea cu tastatura pregătită
+        fab = ImageView(this).apply {
+            setImageResource(R.drawable.lc_search)
+            imageTintList = ColorStateList.valueOf(th.onAccent)
+            background = GradientDrawable().apply { setColor(th.accent); cornerRadius = 8 * d }
+            elevation = 6 * d
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            visibility = View.GONE
+            setOnClickListener { showSearch() }
+        }
+        root.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(56); bottomMargin = dp(24) })
+
         // bara de litere: deasupra tuturor
         bar = AlphabetBar(this).apply {
             color = textOnWall
             accent = th.accent
-            onLetter = { l, y -> showPanel(l, y) }
-            onMove = { x, y -> hover(x, y) }
-            onRelease = { l, x, y -> release(l, x, y) }
+            onLetter = { l, y -> if (listMode()) scrollToLetter(l) else showPanel(l, y) }
+            onMove = { x, y -> if (!listMode()) hover(x, y) }
+            onRelease = { l, x, y -> if (listMode()) adapter.setActive(null) else release(l, x, y) }
         }
         root.addView(bar, FrameLayout.LayoutParams(dp(100), -1, Gravity.END))
 
@@ -261,6 +284,7 @@ class LauncherActivity : Activity() {
             val bot = ins.systemWindowInsetBottom
             home.setPadding(dp(24), top + dp(12), dp(40), bot + dp(4))
             drawer.setPadding(dp(16), top + dp(12), dp(40), bot)
+            (fab.layoutParams as FrameLayout.LayoutParams).bottomMargin = bot + dp(24)
             bar.setPadding(0, top, 0, bot)
             ins
         }
@@ -289,7 +313,7 @@ class LauncherActivity : Activity() {
         adapter.reload()
 
         favList.removeAllViews()
-        val size = prefs.getInt("favSize", 26).toFloat()
+        val size = prefs.getInt("favSize", 22).toFloat()
         val icons = prefs.getBoolean("showIcons", true)
         val favs = AppRepo.favorites(this)
         if (favs.isEmpty()) {
@@ -325,14 +349,14 @@ class LauncherActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(7), 0, dp(7))
+            setPadding(0, dp(9), 0, dp(9))
             setOnClickListener { launch(a, it) }
             setOnLongClickListener { appMenu(it, a, fav); true }
         }
-        if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp((size * 1.35f).toInt()), dp((size * 1.35f).toInt())).apply { marginEnd = dp(16) })
+        if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp((size * 1.45f).toInt()), dp((size * 1.45f).toInt())).apply { marginEnd = dp(18) })
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        nameRow.addView(tv(a.label, size).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        nameRow.addView(tv(a.label, size, textOnWall, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
         // notificările aplicației, direct în listă
         val ns = if (fav && prefs.getBoolean("wNotifs", true)) Notifs.byPackage[a.component.packageName].orEmpty() else emptyList()
         if (ns.isNotEmpty()) {
@@ -399,7 +423,7 @@ class LauncherActivity : Activity() {
 
     private fun rebuildFavoritesOnly() {
         favList.removeAllViews()
-        val size = prefs.getInt("favSize", 26).toFloat()
+        val size = prefs.getInt("favSize", 22).toFloat()
         val icons = prefs.getBoolean("showIcons", true)
         for (a in AppRepo.favorites(this)) favList.addView(appRow(a, size, icons, true))
     }
@@ -608,32 +632,49 @@ class LauncherActivity : Activity() {
         }
     }
 
+    /** „Listă” (implicit, ca în Niagara): bara derulează lista completă. „Panou”: alegi direct din panou. */
+    private fun listMode() = prefs.getString("alphaMode", "list") != "panel"
+
+    private fun scrollToLetter(l: String) {
+        if (drawer.visibility != View.VISIBLE) openDrawer(null, false)
+        adapter.setActive(l)
+        listView.setSelectionFromTop(adapter.positionOf(l), 0)
+    }
+
+    private fun showSearch() {
+        search.visibility = View.VISIBLE
+        search.requestFocus()
+        search.post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT) }
+    }
+
     // ------------------------------------------------------------------ lista completă
 
     private fun openDrawer(letter: String?, focusSearch: Boolean) {
         drawer.visibility = View.VISIBLE
+        fab.visibility = View.VISIBLE
         search.setText("")
+        search.visibility = View.GONE
         adapter.setQuery("")
-        if (letter != null) listView.setSelection(adapter.positionOf(letter))
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-        if (focusSearch) {
-            search.requestFocus()
-            search.post { imm.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT) }
-        } else {
-            imm.hideSoftInputFromWindow(search.windowToken, 0)
-        }
+        if (letter != null) listView.setSelectionFromTop(adapter.positionOf(letter), 0)
+        if (focusSearch) showSearch()
+        else (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
     }
 
     private fun closeDrawer() {
         if (!this::drawer.isInitialized) return
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
         drawer.visibility = View.GONE
+        fab.visibility = View.GONE
         panel.visibility = View.GONE
+        adapter.setActive(null)
     }
 
     /** Lista: titluri de literă + aplicații; la căutare doar rezultatele. */
     inner class DrawerAdapter : BaseAdapter() {
         private var items: List<Any> = emptyList()
+        private var active: String? = null
+
+        fun setActive(l: String?) { if (l != active) { active = l; notifyDataSetChanged() } }
 
         fun reload() = setQuery(if (this@LauncherActivity::search.isInitialized) search.text.toString() else "")
 
@@ -665,18 +706,21 @@ class LauncherActivity : Activity() {
             val it = items[p]
             if (it is String) {
                 val v = (convert as? TextView) ?: TextView(this@LauncherActivity).apply {
-                    textSize = 13f; setTextColor(th.sub); setPadding(dp(4), dp(14), 0, dp(4))
-                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(dp(4), dp(18), 0, dp(6))
+                    setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                 }
                 v.text = it
+                val on = it == active
+                v.textSize = if (on) 22f else 14f
+                v.setTextColor(if (on) th.accent else 0x99FFFFFF.toInt())
                 return v
             }
             val a = it as AppEntry
             val row = (convert as? LinearLayout) ?: LinearLayout(this@LauncherActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-                addView(ImageView(context), LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(16) })
-                addView(TextView(context).apply { textSize = 18f; setTextColor(th.text); isSingleLine = true })
+                setPadding(dp(4), dp(9), dp(4), dp(9))
+                addView(ImageView(context), LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(18) })
+                addView(TextView(context).apply { textSize = 19f; setTextColor(Color.WHITE); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
             }
             (row.getChildAt(0) as ImageView).setImageDrawable(a.icon)
             (row.getChildAt(1) as TextView).text = a.label

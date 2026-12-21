@@ -24,6 +24,7 @@ class AppEntry(
     val letter: String = letterOf(label)
     private var iconCache: Drawable? = null
     val icon: Drawable? get() = iconCache ?: loadIcon().also { iconCache = it }
+    fun clearIcon() { iconCache = null }
 
     companion object {
         fun letterOf(s: String): String {
@@ -62,8 +63,10 @@ object AppRepo {
         for (user in la.profiles) {
             for (a in la.getActivityList(null, user)) {
                 if (a.componentName.packageName == ctx.packageName && user == Process.myUserHandle()) continue
+                val app = ctx.applicationContext
                 list += AppEntry(a.label?.toString() ?: a.componentName.packageName, a.componentName, user) {
-                    runCatching { a.getBadgedIcon(0) }.getOrNull()
+                    // pachetul de iconițe ales (dacă are iconiță pentru aplicație), altfel iconița ei
+                    runCatching { IconPacks.iconFor(app, a.componentName) }.getOrNull() ?: runCatching { a.getBadgedIcon(0) }.getOrNull()
                 }
             }
         }
@@ -76,6 +79,8 @@ object AppRepo {
     }
 
     fun find(key: String) = apps.firstOrNull { it.key == key }
+
+    fun clearIcons() { apps.forEach { it.clearIcon() } }
 
     fun launch(ctx: Context, a: AppEntry, bounds: android.graphics.Rect? = null) {
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
