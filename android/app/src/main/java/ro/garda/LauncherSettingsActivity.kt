@@ -112,6 +112,25 @@ class LauncherSettingsActivity : Activity() {
             .show()
     }
 
+    /** Alege ce face un gest al butonului: o acțiune sau o aplicație. */
+    private fun chooseAction(gesture: String, title: String) {
+        val defs = Actions.all
+        val labels = (defs.map { it.label } + "Deschide o aplicație…").toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(labels) { _, i ->
+                if (i < defs.size) { Actions.set(this, gesture, defs[i].id); build() }
+                else {
+                    val apps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Alege aplicația")
+                        .setItems(apps.map { it.label }.toTypedArray()) { _, j -> Actions.set(this, gesture, "app:" + apps[j].key); build() }
+                        .show()
+                }
+            }
+            .show()
+    }
+
     private fun build() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
         root.addView(text("Setări", 26f, th.text, true))
@@ -214,6 +233,23 @@ class LauncherSettingsActivity : Activity() {
         action(wd, "Adaugă widget (orice aplicație, inclusiv Garda)", R.drawable.lc_plus) {
             startActivity(Intent(this, LauncherActivity::class.java).putExtra(LauncherActivity.EXTRA_ADD_WIDGET, true))
         }
+
+        val ab = section("Butonul de acțiune (jos în dreapta)", R.drawable.lc_sparkles)
+        ab.addView(text("Butonul rotund de pe ecranul principal face câte ceva pentru fiecare gest. Atinge un rând ca să alegi.", 13f, th.sub))
+        for ((g, gName) in Actions.gestures) {
+            val (label, icon) = Actions.describe(this, Actions.get(this, g))
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12)); background = clickable(th.tile)
+                setOnClickListener { chooseAction(g, gName) }
+            }
+            r.addView(text(gName, 14f, th.sub), LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text) },
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
+            r.addView(text(label, 14f))
+            ab.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+        ab.addView(text("Glisează de la stânga la dreapta pe ecranul principal pentru setările rapide.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
 
         val favs = section("Favorite", R.drawable.lc_history)
         favs.addView(text("Adaugi o aplicație ținând apăsat pe ea în listă (bara de litere sau căutarea).", 13f, th.sub))

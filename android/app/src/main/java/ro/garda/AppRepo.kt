@@ -46,7 +46,11 @@ object AppRepo {
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
+    /** În teste lista e dată din afară și nu se reîncarcă din sistem. */
+    @Volatile var frozen = false
+
     fun load(ctx: Context) {
+        if (frozen) return
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         if (!registered) {
             registered = true
@@ -77,6 +81,8 @@ object AppRepo {
         load(ctx)
         listeners.toList().forEach { it() }
     }
+
+    fun setForTest(list: List<AppEntry>) { apps = list; frozen = true }
 
     fun find(key: String) = apps.firstOrNull { it.key == key }
 

@@ -28,7 +28,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -45,7 +44,10 @@ class LauncherActivity : Activity() {
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
 
-    private lateinit var root: FrameLayout
+    private lateinit var root: GestureFrame
+    private lateinit var quick: LinearLayout
+    private lateinit var scrim: View
+    private lateinit var actionBtn: ImageView
     private lateinit var home: LinearLayout
     private lateinit var clock: TextView
     private lateinit var date: TextView
@@ -68,6 +70,7 @@ class LauncherActivity : Activity() {
     private var hovered = -1
     private val onAppsChanged: () -> Unit = { rebuild() }
 
+    private val GREEN = 0xFF34C759.toInt()
     private val textOnWall = Color.WHITE
     private val subOnWall = 0xCCFFFFFF.toInt()
 
@@ -129,6 +132,7 @@ class LauncherActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         closeDrawer()
+        if (this::quick.isInitialized) closeQuick()
         handleIntent(intent)
     }
 
@@ -148,7 +152,10 @@ class LauncherActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (drawer.visibility == View.VISIBLE) closeDrawer()
+        when {
+            quick.visibility == View.VISIBLE -> closeQuick()
+            drawer.visibility == View.VISIBLE -> closeDrawer()
+        }
     }
 
     // ------------------------------------------------------------------ UI
@@ -169,15 +176,19 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildUi() {
-        root = FrameLayout(this)
+        root = GestureFrame(this).apply {
+            // glisare de la stânga la dreapta pe ecranul principal: setările rapide
+            onSwipeRight = { if (drawer.visibility != View.VISIBLE && quick.visibility != View.VISIBLE) openQuick() }
+            onSwipeLeft = { if (quick.visibility == View.VISIBLE) closeQuick() }
+        }
 
         home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(40), dp(8)) }
 
         // antet: ceas, dată, căutare
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
         val clockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        clock = tv("", 42f).apply { typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = -0.02f }
-        date = tv("", 14f, subOnWall).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+        clock = tv("", 64f).apply { typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL); letterSpacing = -0.03f; includeFontPadding = false }
+        date = tv("", 15f, subOnWall).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); letterSpacing = 0.02f; setPadding(dp(2), dp(2), 0, 0) }
         info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, 0) }
         clockBox.addView(clock); clockBox.addView(date); clockBox.addView(info)
         clockBox.setOnClickListener { openClockApp() }
@@ -213,7 +224,7 @@ class LauncherActivity : Activity() {
         drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // peste imaginea de fundal, întunecată, ca lista să se citească bine
-            setBackgroundColor(0xE0101112.toInt())
+            setBackgroundColor(0xEB0C0D0F.toInt())
             setPadding(dp(16), dp(12), dp(40), 0)
             visibility = View.GONE
             isClickable = true
@@ -257,14 +268,31 @@ class LauncherActivity : Activity() {
         // butonul de căutare din colțul de jos (în listă): deschide căutarea cu tastatura pregătită
         fab = ImageView(this).apply {
             setImageResource(R.drawable.lc_search)
-            imageTintList = ColorStateList.valueOf(th.onAccent)
-            background = GradientDrawable().apply { setColor(th.accent); cornerRadius = 8 * d }
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
+                GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 28 * d; setStroke(dp(1), 0x26FFFFFF) }, null)
             elevation = 6 * d
             setPadding(dp(16), dp(16), dp(16), dp(16))
             visibility = View.GONE
             setOnClickListener { showSearch() }
         }
         root.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply { marginEnd = dp(56); bottomMargin = dp(24) })
+
+        // setările rapide (glisare spre dreapta pe ecranul principal)
+        scrim = View(this).apply {
+            setBackgroundColor(0x66000000); visibility = View.GONE; alpha = 0f
+            setOnClickListener { closeQuick() }
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+        quick = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xF2121316.toInt())
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            visibility = View.GONE
+            isClickable = true
+            elevation = 16 * d
+        }
+        root.addView(quick, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.86f).toInt(), -1, Gravity.START))
 
         // bara de litere: deasupra tuturor
         bar = AlphabetBar(this).apply {
@@ -282,7 +310,8 @@ class LauncherActivity : Activity() {
             val top = ins.systemWindowInsetTop
             @Suppress("DEPRECATION")
             val bot = ins.systemWindowInsetBottom
-            home.setPadding(dp(24), top + dp(12), dp(40), bot + dp(4))
+            home.setPadding(dp(20), top + dp(16), dp(40), bot + dp(10))
+            quick.setPadding(dp(20), top + dp(20), dp(20), bot + dp(20))
             drawer.setPadding(dp(16), top + dp(12), dp(40), bot)
             (fab.layoutParams as FrameLayout.LayoutParams).bottomMargin = bot + dp(24)
             bar.setPadding(0, top, 0, bot)
@@ -324,39 +353,46 @@ class LauncherActivity : Activity() {
         refreshLive()
         buildHostedWidgets()
 
-        // jos: setări și (dacă e activat) Tandem
+        // jos: setări și (dacă e activat) Tandem; în dreapta butonul de acțiune
         bottom.removeAllViews()
-        bottom.addView(iconButton(R.drawable.lc_settings, subOnWall) { startActivity(Intent(this, LauncherSettingsActivity::class.java)) },
-            LinearLayout.LayoutParams(dp(48), dp(48)))
+        bottom.addView(glassIcon(R.drawable.lc_settings) { startActivity(Intent(this, LauncherSettingsActivity::class.java)) },
+            LinearLayout.LayoutParams(dp(44), dp(44)))
         if (getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("tandem", false)) {
             val connected = Engine.current != null
             val t = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), 0, dp(12), 0)
+                setPadding(dp(14), 0, dp(16), 0)
+                background = glass(22)
                 setOnClickListener { startActivity(Intent(this@LauncherActivity, TandemActivity::class.java)) }
             }
             t.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_monitor)
-                imageTintList = ColorStateList.valueOf(if (connected) th.accent else subOnWall)
-            }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            t.addView(tv(if (connected) "Tandem · conectat" else "Tandem", 14f, subOnWall).apply { setPadding(dp(8), 0, 0, 0) })
-            bottom.addView(t, LinearLayout.LayoutParams(-2, dp(48)))
+                imageTintList = ColorStateList.valueOf(if (connected) GREEN else subOnWall)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            t.addView(tv(if (connected) "Tandem · conectat" else "Tandem", 14f, textOnWall).apply { setPadding(dp(8), 0, 0, 0) })
+            bottom.addView(t, LinearLayout.LayoutParams(-2, dp(44)).apply { marginStart = dp(10) })
         }
+        bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        bottom.addView(actionButton(), LinearLayout.LayoutParams(dp(56), dp(56)))
     }
 
     private fun appRow(a: AppEntry, size: Float, icons: Boolean, fav: Boolean): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(9), 0, dp(9))
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = pressable(16)
             setOnClickListener { launch(a, it) }
             setOnLongClickListener { appMenu(it, a, fav); true }
         }
         if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp((size * 1.45f).toInt()), dp((size * 1.45f).toInt())).apply { marginEnd = dp(18) })
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        nameRow.addView(tv(a.label, size, textOnWall, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        nameRow.addView(tv(a.label, size, textOnWall).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = 0.01f
+            isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
         // notificările aplicației, direct în listă
         val ns = if (fav && prefs.getBoolean("wNotifs", true)) Notifs.byPackage[a.component.packageName].orEmpty() else emptyList()
         if (ns.isNotEmpty()) {
@@ -406,11 +442,11 @@ class LauncherActivity : Activity() {
         for (c in Countdowns.all(this)) {
             box.addView(card().apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(ImageView(context).apply { setImageResource(R.drawable.lc_hourglass); imageTintList = ColorStateList.valueOf(th.accent) },
-                    LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
-                addView(TextView(context).apply { text = c.title; textSize = 15f; setTextColor(th.text); isSingleLine = true },
+                addView(ImageView(context).apply { setImageResource(R.drawable.lc_hourglass); imageTintList = ColorStateList.valueOf(subOnWall) },
+                    LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(14) })
+                addView(TextView(context).apply { text = c.title; textSize = 15f; setTextColor(textOnWall); isSingleLine = true },
                     LinearLayout.LayoutParams(0, -2, 1f))
-                addView(TextView(context).apply { text = Countdowns.left(c.at); textSize = 15f; setTextColor(th.text); setTypeface(typeface, Typeface.BOLD) })
+                addView(TextView(context).apply { text = Countdowns.left(c.at); textSize = 15f; setTextColor(textOnWall); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) })
             })
         }
         // notificările s-au schimbat: refacem lista de favorite
@@ -436,9 +472,27 @@ class LauncherActivity : Activity() {
     }
 
     private fun card() = LinearLayout(this).apply {
-        background = GradientDrawable().apply { setColor(th.card and 0x00FFFFFF or (0xD9 shl 24)); cornerRadius = 8 * d }
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        background = glass(18)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+    }
+
+    /** „Sticlă”: negru translucid cu o margine fină deschisă, peste imaginea de fundal. */
+    private fun glass(radius: Int) = GradientDrawable().apply {
+        setColor(0x59101114); cornerRadius = radius * d; setStroke(dp(1), 0x1FFFFFFF)
+    }
+
+    /** Fundal care se luminează discret la apăsare. */
+    private fun pressable(radius: Int) = android.graphics.drawable.RippleDrawable(
+        ColorStateList.valueOf(0x26FFFFFF), null, GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = radius * d }
+    )
+
+    private fun glassIcon(res: Int, onClick: () -> Unit) = ImageView(this).apply {
+        setImageResource(res)
+        imageTintList = ColorStateList.valueOf(textOnWall)
+        setPadding(dp(11), dp(11), dp(11), dp(11))
+        background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), glass(22), null)
+        setOnClickListener { onClick() }
     }
 
     private fun mediaCard(m: Notifs.MediaInfo): View {
@@ -446,17 +500,17 @@ class LauncherActivity : Activity() {
         c.addView(ImageView(this).apply {
             if (m.art != null) setImageBitmap(m.art) else { setImageResource(R.drawable.lc_music); imageTintList = ColorStateList.valueOf(th.sub); setPadding(dp(10), dp(10), dp(10), dp(10)) }
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply { setColor(th.tile); cornerRadius = 4 * d }
+            background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 10 * d }
             clipToOutline = true
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(14) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        t.addView(TextView(this).apply { text = m.title; textSize = 15f; setTextColor(th.text); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
-        t.addView(TextView(this).apply { text = m.artist; textSize = 13f; setTextColor(th.sub); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        t.addView(TextView(this).apply { text = m.title; textSize = 15f; setTextColor(textOnWall); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        t.addView(TextView(this).apply { text = m.artist; textSize = 13f; setTextColor(subOnWall); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
         c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         val tc = Notifs.media?.transportControls
         fun btn(icon: Int, f: () -> Unit) = c.addView(ImageView(this).apply {
-            setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text)
-            setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { f() }
+            setImageResource(icon); imageTintList = ColorStateList.valueOf(textOnWall)
+            setPadding(dp(9), dp(9), dp(9), dp(9)); background = pressable(20); setOnClickListener { f() }
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         btn(R.drawable.lc_skip_back) { tc?.skipToPrevious() }
         btn(if (m.playing) R.drawable.lc_pause else R.drawable.lc_play) { if (m.playing) tc?.pause() else tc?.play() }
@@ -555,27 +609,164 @@ class LauncherActivity : Activity() {
         root.postDelayed({ closeDrawer() }, 300)
     }
 
+    /** Meniul de la apăsare lungă: un card cu iconițe, lângă aplicație. */
     private fun appMenu(anchor: View, a: AppEntry, inFavorites: Boolean) {
-        val m = PopupMenu(this, anchor)
         val fav = AppRepo.isFavorite(this, a)
-        m.menu.add(0, 1, 0, if (fav) "Scoate din favorite" else "Adaugă la favorite")
-        if (inFavorites) {
-            m.menu.add(0, 2, 1, "Mută mai sus")
-            m.menu.add(0, 3, 2, "Mută mai jos")
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(0xF51A1B1F.toInt()); cornerRadius = 18 * d; setStroke(dp(1), 0x1FFFFFFF) }
+            setPadding(dp(6), dp(10), dp(6), dp(6))
+            elevation = 18 * d
         }
-        m.menu.add(0, 4, 3, "Info aplicație")
-        m.menu.add(0, 5, 4, "Dezinstalează")
-        m.setOnMenuItemClickListener {
-            when (it.itemId) {
-                1 -> AppRepo.toggleFavorite(this, a)
-                2 -> AppRepo.moveFavorite(this, a, -1)
-                3 -> AppRepo.moveFavorite(this, a, +1)
-                4 -> AppRepo.openInfo(this, a)
-                5 -> startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(2), dp(12), dp(10)) }
+        head.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(12) })
+        head.addView(TextView(this).apply {
+            text = a.label; textSize = 16f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); isSingleLine = true
+        })
+        box.addView(head)
+        val pw = android.widget.PopupWindow(box, dp(260), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = 18 * d
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            animationStyle = android.R.style.Animation_Dialog
+        }
+        fun item(icon: Int, label: String, danger: Boolean = false, f: () -> Unit) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12)); background = pressable(12)
+                setOnClickListener { pw.dismiss(); f(); rebuild() }
             }
-            rebuild(); true
+            val col = if (danger) 0xFFFF7A7A.toInt() else 0xE6FFFFFF.toInt()
+            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(col) },
+                LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
+            r.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(col) })
+            box.addView(r)
         }
-        m.show()
+        item(if (fav) R.drawable.lc_star_off else R.drawable.lc_star, if (fav) "Scoate din favorite" else "Adaugă la favorite") { AppRepo.toggleFavorite(this, a) }
+        if (inFavorites) {
+            item(R.drawable.lc_arrow_up, "Mută mai sus") { AppRepo.moveFavorite(this, a, -1) }
+            item(R.drawable.lc_arrow_down, "Mută mai jos") { AppRepo.moveFavorite(this, a, +1) }
+        }
+        item(R.drawable.lc_info, "Info aplicație") { AppRepo.openInfo(this, a) }
+        item(R.drawable.lc_trash_2, "Dezinstalează", true) {
+            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
+        }
+        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        pw.showAsDropDown(anchor, dp(8), -anchor.height / 3)
+    }
+
+    // ------------------------------------------------------------------ butonul de acțiune
+
+    /** Atingere, glisare în sus sau la stânga: fiecare face ce alegi în setări. */
+    private fun actionButton(): View {
+        val (_, icon) = Actions.describe(this, Actions.get(this, "act_tap"))
+        actionBtn = ImageView(this).apply {
+            setImageResource(icon)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), glass(28), null)
+        }
+        var x0 = 0f; var y0 = 0f
+        actionBtn.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; v.isPressed = true; v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start() }
+                android.view.MotionEvent.ACTION_UP -> {
+                    v.isPressed = false; v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    val dx = e.rawX - x0; val dy = e.rawY - y0
+                    val g = when {
+                        dy < -dp(40) && -dy > kotlin.math.abs(dx) -> "act_up"
+                        dx < -dp(40) && -dx > kotlin.math.abs(dy) -> "act_left"
+                        kotlin.math.abs(dx) < dp(16) && kotlin.math.abs(dy) < dp(16) -> "act_tap"
+                        else -> null
+                    }
+                    if (g != null) {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        Actions.run(this, Actions.get(this, g)) { launcherAction(it) }
+                    }
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; v.animate().scaleX(1f).scaleY(1f).setDuration(120).start() }
+            }
+            true
+        }
+        return actionBtn
+    }
+
+    private fun launcherAction(a: String) {
+        when (a) {
+            "search" -> openDrawer(null, true)
+            "apps" -> openDrawer(null, false)
+            "quick" -> openQuick()
+        }
+    }
+
+    // ------------------------------------------------------------------ setări rapide
+
+    internal fun openQuick() {
+        buildQuick()
+        quick.visibility = View.VISIBLE
+        scrim.visibility = View.VISIBLE
+        quick.translationX = -quick.layoutParams.width.toFloat()
+        quick.animate().translationX(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        scrim.animate().alpha(1f).setDuration(220).start()
+    }
+
+    private fun closeQuick() {
+        if (quick.visibility != View.VISIBLE) return
+        quick.animate().translationX(-quick.width.toFloat()).setDuration(180).withEndAction { quick.visibility = View.GONE }.start()
+        scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
+    }
+
+    private fun buildQuick() {
+        quick.removeAllViews()
+        quick.addView(TextView(this).apply {
+            text = "Setări rapide"; textSize = 24f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        })
+        quick.addView(TextView(this).apply {
+            text = SimpleDateFormat("EEEE, d MMMM · HH:mm", Locale("ro")).format(Date()).replaceFirstChar { it.uppercase() }
+            textSize = 13f; setTextColor(0x99FFFFFF.toInt()); setPadding(0, dp(2), 0, dp(18))
+        })
+        Torch.watch(this) { if (quick.visibility == View.VISIBLE) buildQuick() }
+        val tandemOn = prefs.getBoolean("tandem", false)
+        val tiles = mutableListOf(
+            Triple(R.drawable.lc_wifi, "Internet", false) to { Actions.openWifi(this); Unit },
+            Triple(R.drawable.lc_bluetooth, "Bluetooth", false) to { Actions.openBluetooth(this); Unit },
+            Triple(R.drawable.lc_flashlight, "Lanternă", Torch.on) to { Torch.toggle(this); quick.postDelayed({ buildQuick() }, 150); Unit },
+            Triple(R.drawable.lc_volume_2, "Volum", false) to { Actions.openVolume(this); Unit },
+            Triple(R.drawable.lc_rotate_cw, "Ecran întors", Rotation.current(this) == 2) to { Rotation.toggleFlip(this); quick.postDelayed({ buildQuick() }, 300); Unit },
+            Triple(R.drawable.lc_bell_off, "Nu deranja", false) to { Actions.openDnd(this); Unit },
+            Triple(R.drawable.lc_sun_medium, "Afișare", false) to { Actions.openDisplay(this); Unit },
+            Triple(R.drawable.lc_settings, "Setări telefon", false) to { Actions.openSettings(this); Unit },
+            Triple(R.drawable.lc_sliders_horizontal, "Setări Garda", false) to { startActivity(Intent(this, LauncherSettingsActivity::class.java)); Unit },
+        )
+        if (tandemOn) {
+            val connected = Engine.current != null
+            tiles.add(5, Triple(R.drawable.lc_monitor, if (connected) "Tandem · pornit" else "Tandem", connected) to {
+                startActivity(Intent(this, TandemActivity::class.java)); Unit
+            })
+        }
+        var row: LinearLayout? = null
+        tiles.forEachIndexed { i, (t, f) ->
+            if (i % 3 == 0) row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also {
+                quick.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            }
+            val (icon, label, on) = t
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(6), dp(16), dp(6), dp(14))
+                background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
+                    GradientDrawable().apply { setColor(if (on) 0xFFE8EAED.toInt() else 0x1AFFFFFF); cornerRadius = 20 * d }, null)
+                setOnClickListener { f() }
+            }
+            val col = if (on) 0xFF15161A.toInt() else Color.WHITE
+            tile.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(col) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            tile.addView(TextView(this).apply {
+                text = label; textSize = 12f; setTextColor(col); gravity = Gravity.CENTER; isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(8), 0, 0)
+            })
+            row!!.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        }
+        quick.addView(TextView(this).apply {
+            text = "Glisează spre stânga sau atinge în afară ca să închizi."; textSize = 12f; setTextColor(0x66FFFFFF); setPadding(dp(4), dp(10), 0, 0)
+        })
     }
 
     // ------------------------------------------------------------------ bara de litere + panou
@@ -649,7 +840,7 @@ class LauncherActivity : Activity() {
 
     // ------------------------------------------------------------------ lista completă
 
-    private fun openDrawer(letter: String?, focusSearch: Boolean) {
+    internal fun openDrawer(letter: String?, focusSearch: Boolean) {
         drawer.visibility = View.VISIBLE
         fab.visibility = View.VISIBLE
         search.setText("")
@@ -718,7 +909,8 @@ class LauncherActivity : Activity() {
             val a = it as AppEntry
             val row = (convert as? LinearLayout) ?: LinearLayout(this@LauncherActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(9), dp(4), dp(9))
+                setPadding(dp(8), dp(9), dp(8), dp(9))
+                background = pressable(14)
                 addView(ImageView(context), LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(18) })
                 addView(TextView(context).apply { textSize = 19f; setTextColor(Color.WHITE); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
             }

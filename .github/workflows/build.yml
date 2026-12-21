@@ -20,6 +20,14 @@ jobs:
       - name: Tests (widget)
         working-directory: android
         run: ./gradlew --no-daemon testReleaseUnitTest
+      - name: Screens (base64, pentru verificarea designului)
+        if: always()
+        run: |
+          for f in android/app/build/screens/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f")
+            base64 -w0 "$f" | fold -w 60000 | awk -v n="$n" '{print "@@SCREEN " n " " NR " " $0}'
+          done
       - name: Test report
         if: always()
         run: find android/app/build/test-results -name "*.xml" -exec grep -h -A20 "<testsuite" {} \; | head -120
