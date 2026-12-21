@@ -54,7 +54,7 @@ object Engine {
             bufferMs = p.getInt("buffer", 40),
             name = Build.MODEL ?: "Android",
             pcName = p.getString("name_$host", null),
-        )
+        ).also { it.autoBuffer = p.getBoolean("bufAuto", true) }
     }
 
     fun pcLabel(ctx: Context): String {

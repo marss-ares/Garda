@@ -2,6 +2,8 @@ mod audio;
 mod clip;
 mod control;
 mod input;
+mod install;
+mod jitter;
 mod engine;
 mod protocol;
 mod settings;
@@ -53,9 +55,12 @@ fn autostart_path() -> Option<std::path::PathBuf> {
 }
 
 fn set_autostart(on: bool) -> std::io::Result<()> {
+    set_autostart_exe(on, std::env::current_exe()?)
+}
+
+fn set_autostart_exe(on: bool, exe: std::path::PathBuf) -> std::io::Result<()> {
     let Some(p) = autostart_path() else { return Ok(()) };
     if on {
-        let exe = std::env::current_exe()?;
         std::fs::create_dir_all(p.parent().unwrap())?;
         std::fs::write(
             &p,
@@ -73,28 +78,94 @@ fn set_autostart(on: bool) -> std::io::Result<()> {
 
 // ------------------------------------------------------------------ culori și stil
 
-const BG: egui::Color32 = egui::Color32::from_rgb(0x0E, 0x10, 0x14);
-const CARD: egui::Color32 = egui::Color32::from_rgb(0x18, 0x1B, 0x22);
-const TILE: egui::Color32 = egui::Color32::from_rgb(0x22, 0x26, 0x31);
-const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x5B, 0x8C, 0xFF);
-const ACCENT_BG: egui::Color32 = egui::Color32::from_rgb(0x23, 0x34, 0x57);
+#[derive(Clone, Copy)]
+struct Theme {
+    name: &'static str,
+    light: bool,
+    bg: egui::Color32,
+    card: egui::Color32,
+    tile: egui::Color32,
+    hover: egui::Color32,
+    accent: egui::Color32,
+    accent_bg: egui::Color32,
+    on_accent: egui::Color32,
+    text: egui::Color32,
+    sub: egui::Color32,
+    dim: egui::Color32,
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> egui::Color32 {
+    egui::Color32::from_rgb(r, g, b)
+}
+
+const THEMES: [Theme; 4] = [
+    Theme { name: "Gri", light: false, bg: rgb(0x26, 0x27, 0x29), card: rgb(0x30, 0x31, 0x34), tile: rgb(0x3C, 0x3D, 0x41),
+        hover: rgb(0x47, 0x48, 0x4D), accent: rgb(0xA8, 0xB0, 0xBC), accent_bg: rgb(0x4E, 0x52, 0x59), on_accent: rgb(0x1E, 0x1F, 0x21),
+        text: rgb(0xEC, 0xEC, 0xEC), sub: rgb(0xA3, 0xA6, 0xAB), dim: rgb(0x6A, 0x6C, 0x70) },
+    Theme { name: "Grafit", light: false, bg: rgb(0x11, 0x12, 0x13), card: rgb(0x1B, 0x1C, 0x1E), tile: rgb(0x27, 0x28, 0x2B),
+        hover: rgb(0x32, 0x33, 0x37), accent: rgb(0x8C, 0x96, 0xA3), accent_bg: rgb(0x34, 0x38, 0x3E), on_accent: rgb(0x11, 0x12, 0x13),
+        text: rgb(0xE6, 0xE6, 0xE6), sub: rgb(0x92, 0x95, 0x9B), dim: rgb(0x55, 0x57, 0x5B) },
+    Theme { name: "Luminos", light: true, bg: rgb(0xE4, 0xE5, 0xE7), card: rgb(0xF4, 0xF4, 0xF5), tile: rgb(0xDB, 0xDC, 0xDF),
+        hover: rgb(0xCF, 0xD1, 0xD5), accent: rgb(0x3F, 0x47, 0x52), accent_bg: rgb(0xC3, 0xC8, 0xD0), on_accent: rgb(0xFF, 0xFF, 0xFF),
+        text: rgb(0x1A, 0x1B, 0x1E), sub: rgb(0x5C, 0x60, 0x67), dim: rgb(0xA0, 0xA3, 0xA8) },
+    Theme { name: "Albastru", light: false, bg: rgb(0x0E, 0x10, 0x14), card: rgb(0x18, 0x1B, 0x22), tile: rgb(0x22, 0x26, 0x31),
+        hover: rgb(0x2C, 0x31, 0x3E), accent: rgb(0x5B, 0x8C, 0xFF), accent_bg: rgb(0x23, 0x34, 0x57), on_accent: rgb(0xFF, 0xFF, 0xFF),
+        text: rgb(0xFF, 0xFF, 0xFF), sub: rgb(0x9A, 0xA0, 0xAA), dim: rgb(0x5A, 0x5F, 0x68) },
+];
+
+static THEME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn t() -> &'static Theme {
+    &THEMES[THEME.load(std::sync::atomic::Ordering::Relaxed).min(THEMES.len() - 1)]
+}
+
+fn theme_file() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    Some(base.join("audiotransfer/theme"))
+}
+
+fn load_theme() {
+    if let Some(name) = theme_file().and_then(|p| std::fs::read_to_string(p).ok()) {
+        if let Some(i) = THEMES.iter().position(|th| th.name == name.trim()) {
+            THEME.store(i, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+fn set_theme(ctx: &egui::Context, i: usize) {
+    THEME.store(i, std::sync::atomic::Ordering::Relaxed);
+    if let Some(p) = theme_file() {
+        let _ = std::fs::create_dir_all(p.parent().unwrap());
+        let _ = std::fs::write(p, THEMES[i].name);
+    }
+    setup_style(ctx);
+}
+
+/// Colțuri aproape drepte: aspect serios, „pătrat”.
+const R: u8 = 4;
+
 const GREEN: egui::Color32 = egui::Color32::from_rgb(0x34, 0xC7, 0x59);
-const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x20);
-const SUB: egui::Color32 = egui::Color32::from_rgb(0x9A, 0xA0, 0xAA);
+const AMBER: egui::Color32 = egui::Color32::from_rgb(0xE0, 0x9A, 0x1A);
 
 fn setup_style(ctx: &egui::Context) {
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = BG;
-    v.window_fill = CARD;
-    v.extreme_bg_color = TILE;
-    v.selection.bg_fill = ACCENT;
-    v.hyperlink_color = ACCENT;
-    v.widgets.inactive.bg_fill = TILE;
-    v.widgets.inactive.weak_bg_fill = TILE;
-    v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(0x2C, 0x31, 0x3E);
-    v.widgets.active.weak_bg_fill = ACCENT_BG;
+    let th = t();
+    let mut v = if th.light { egui::Visuals::light() } else { egui::Visuals::dark() };
+    v.panel_fill = th.bg;
+    v.window_fill = th.card;
+    v.extreme_bg_color = th.tile;
+    v.selection.bg_fill = th.accent;
+    v.selection.stroke = egui::Stroke::new(1.0, th.on_accent);
+    v.hyperlink_color = th.accent;
+    v.override_text_color = Some(th.text);
+    v.widgets.inactive.bg_fill = th.tile;
+    v.widgets.inactive.weak_bg_fill = th.tile;
+    v.widgets.hovered.weak_bg_fill = th.hover;
+    v.widgets.hovered.bg_fill = th.hover;
+    v.widgets.active.weak_bg_fill = th.accent_bg;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive] {
-        w.corner_radius = egui::CornerRadius::same(10);
+        w.corner_radius = egui::CornerRadius::same(R);
     }
     ctx.set_visuals(v);
     ctx.all_styles_mut(|s| {
@@ -108,8 +179,8 @@ fn setup_style(ctx: &egui::Context) {
 
 fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
-        .fill(CARD)
-        .corner_radius(egui::CornerRadius::same(16))
+        .fill(t().card)
+        .corner_radius(egui::CornerRadius::same(R))
         .inner_margin(egui::Margin::same(18))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -119,27 +190,27 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 }
 
 fn title(ui: &mut egui::Ui, s: &str) {
-    ui.label(egui::RichText::new(s).size(17.0).strong().color(egui::Color32::WHITE));
+    ui.label(egui::RichText::new(s).size(17.0).strong().color(t().text));
 }
 
 fn sub(ui: &mut egui::Ui, s: impl Into<String>) {
-    ui.label(egui::RichText::new(s.into()).size(13.0).color(SUB));
+    ui.label(egui::RichText::new(s.into()).size(13.0).color(t().sub));
 }
 
 /// Buton mare, "tile", evidențiat când e activ.
 fn chip(ui: &mut egui::Ui, active: bool, text: &str) -> bool {
-    let b = egui::Button::new(egui::RichText::new(text).size(15.0).color(if active { egui::Color32::WHITE } else { SUB }))
-        .fill(if active { ACCENT_BG } else { TILE })
-        .stroke(if active { egui::Stroke::new(1.0, ACCENT) } else { egui::Stroke::NONE })
-        .corner_radius(egui::CornerRadius::same(12))
+    let b = egui::Button::new(egui::RichText::new(text).size(15.0).color(if active { t().text } else { t().sub }))
+        .fill(if active { t().accent_bg } else { t().tile })
+        .stroke(if active { egui::Stroke::new(1.0, t().accent) } else { egui::Stroke::NONE })
+        .corner_radius(egui::CornerRadius::same(R))
         .min_size(egui::vec2(120.0, 40.0));
     ui.add(b).clicked()
 }
 
 fn primary(ui: &mut egui::Ui, text: &str) -> bool {
-    let b = egui::Button::new(egui::RichText::new(text).size(15.0).strong().color(egui::Color32::WHITE))
-        .fill(ACCENT)
-        .corner_radius(egui::CornerRadius::same(12))
+    let b = egui::Button::new(egui::RichText::new(text).size(15.0).strong().color(t().on_accent))
+        .fill(t().accent)
+        .corner_radius(egui::CornerRadius::same(R))
         .min_size(egui::vec2(0.0, 40.0));
     ui.add(b).clicked()
 }
@@ -217,7 +288,7 @@ impl eframe::App for App {
         if self.checked.elapsed() > Duration::from_secs(3) {
             self.recheck();
         }
-        egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+        egui::Frame::new().fill(t().bg).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
             self.header(ui);
             ui.add_space(6.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.page(ui));
@@ -235,7 +306,7 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         let n = self.engine.as_ref().map(|e| e.shared.clients.lock().unwrap().len()).unwrap_or(0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("AudioTransfer").size(24.0).strong().color(egui::Color32::WHITE));
+            ui.label(egui::RichText::new("AudioTransfer").size(24.0).strong().color(t().text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (dot, txt) = if self.error.is_some() {
                     (egui::Color32::RED, "eroare".to_string())
@@ -244,10 +315,10 @@ impl App {
                 } else {
                     (GREEN, if n == 1 { "1 telefon conectat".into() } else { format!("{n} telefoane conectate") })
                 };
-                egui::Frame::new().fill(CARD).corner_radius(egui::CornerRadius::same(20)).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                egui::Frame::new().fill(t().card).corner_radius(egui::CornerRadius::same(R)).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("●").color(dot));
-                        ui.label(egui::RichText::new(txt).color(egui::Color32::WHITE));
+                        ui.label(egui::RichText::new(txt).color(t().text));
                     });
                 });
             });
@@ -290,10 +361,38 @@ impl App {
         let Some(engine) = &self.engine else { return };
         let s = engine.shared.clone();
 
+        if !install::is_installed() {
+            egui::Frame::new()
+                .fill(t().accent_bg)
+                .stroke(egui::Stroke::new(1.0, t().accent))
+                .corner_radius(egui::CornerRadius::same(R))
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    title(ui, "📥 Instalează AudioTransfer pe acest PC");
+                    ui.label("Acum rulezi varianta portabilă. Instalat, apare în meniul de aplicații și nu mai trebuie pornit din Descărcări.");
+                    ui.add_space(4.0);
+                    if primary(ui, "📥 Instalează (fără parolă)") {
+                        match install::install() {
+                            Ok(bin) => {
+                                if self.autostart {
+                                    let _ = set_autostart_exe(true, bin.clone());
+                                }
+                                s.log(format!("Instalat în {}. Pornesc versiunea instalată…", bin.display()));
+                                install::relaunch(&bin);
+                                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            Err(e) => s.log(format!("Instalarea a eșuat: {e}")),
+                        }
+                    }
+                });
+            ui.add_space(4.0);
+        }
+
         card(ui, |ui| {
             sub(ui, "Pe telefon apasă 🔍 sau scrie IP-ul:");
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&self.ip).size(32.0).strong().color(egui::Color32::WHITE));
+                ui.label(egui::RichText::new(&self.ip).size(32.0).strong().color(t().text));
                 let label = if self.copied.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { "✔ copiat" } else { "📋 Copiază" };
                 if ui.button(label).clicked() {
                     ui.ctx().copy_text(self.ip.clone());
@@ -331,15 +430,15 @@ impl App {
                 .map(|c| c.conns.lock().unwrap().iter().map(|x| x.name.lock().unwrap().clone()).collect())
                 .unwrap_or_default();
             for (addr, c) in clients {
-                egui::Frame::new().fill(TILE).corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                egui::Frame::new().fill(t().tile).corner_radius(egui::CornerRadius::same(R)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&c.name).size(16.0).strong().color(egui::Color32::WHITE));
+                        ui.label(egui::RichText::new(&c.name).size(16.0).strong().color(t().text));
                         sub(ui, addr.ip().to_string());
                     });
                     ui.horizontal(|ui| {
-                        let tag = |ui: &mut egui::Ui, on: bool, t: &str| {
-                            ui.label(egui::RichText::new(t).color(if on { egui::Color32::WHITE } else { egui::Color32::from_gray(90) }));
+                        let tag = |ui: &mut egui::Ui, on: bool, label: &str| {
+                            ui.label(egui::RichText::new(label).color(if on { t().text } else { t().dim }));
                         };
                         tag(ui, c.flags & F_WANT_SPEAKER != 0, "🔊 sunet");
                         tag(ui, c.flags & F_SEND_MIC != 0, "🎤 microfon");
@@ -390,6 +489,28 @@ impl App {
                 if ui.checkbox(&mut self.autostart, "Pornește automat la login").changed() {
                     if let Err(e) = set_autostart(self.autostart) {
                         s.log(format!("Nu pot seta pornirea automată: {e}"));
+                    }
+                }
+                if install::is_user_install() && ui.button("🗑 Dezinstalează").clicked() {
+                    let _ = set_autostart(false);
+                    match install::uninstall() {
+                        Ok(()) => {
+                            s.log("Dezinstalat. Închid aplicația.");
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(e) => s.log(format!("Dezinstalarea a eșuat: {e}")),
+                    }
+                }
+            });
+        });
+        ui.add_space(4.0);
+        card(ui, |ui| {
+            title(ui, "🎨 Temă");
+            ui.horizontal(|ui| {
+                let cur = THEME.load(std::sync::atomic::Ordering::Relaxed);
+                for (i, th) in THEMES.iter().enumerate() {
+                    if chip(ui, i == cur, th.name) {
+                        set_theme(ui.ctx(), i);
                     }
                 }
             });
@@ -464,7 +585,17 @@ impl App {
             let status = s.status.lock().unwrap();
             egui::Grid::new("mic").num_columns(2).spacing([18.0, 12.0]).show(ui, |ui| {
                 ui.label("Buffer");
-                ui.add(egui::Slider::new(&mut ms.buffer_ms, 5..=300).suffix(" ms"));
+                ui.horizontal(|ui| {
+                    if chip(ui, ms.auto_buffer, "🤖 Auto") { ms.auto_buffer = true; }
+                    if chip(ui, !ms.auto_buffer, "✋ Manual") { ms.auto_buffer = false; }
+                });
+                ui.end_row();
+                ui.label("");
+                if ms.auto_buffer {
+                    sub(ui, format!("Calculat după Wi-Fi: acum {} ms", status.mic_target_ms.max(5)));
+                } else {
+                    ui.add(egui::Slider::new(&mut ms.buffer_ms, 5..=300).suffix(" ms"));
+                }
                 ui.end_row();
                 ui.label("Microfon virtual");
                 ui.checkbox(&mut ms.virtual_mic, "„AudioTransfer-Microfon-Telefon”");
@@ -503,7 +634,7 @@ impl App {
             ui.add_space(4.0);
             egui::Grid::new("kb").num_columns(2).spacing([18.0, 12.0]).show(ui, |ui| {
                 ui.label("Tastatură");
-                ui.label(egui::RichText::new(desc).color(if uinput { GREEN } else { egui::Color32::WHITE }));
+                ui.label(egui::RichText::new(desc).color(if uinput { GREEN } else { t().text }));
                 ui.end_row();
                 ui.label("Caractere scrise");
                 ui.label(ctl.typed.load(std::sync::atomic::Ordering::Relaxed).to_string());
@@ -535,7 +666,7 @@ impl App {
             let last = ctl.last_clip_in.lock().unwrap().clone();
             let preview: String = last.chars().take(200).collect();
             sub(ui, "Ultimul primit de la telefon:");
-            egui::Frame::new().fill(TILE).corner_radius(egui::CornerRadius::same(10)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            egui::Frame::new().fill(t().tile).corner_radius(egui::CornerRadius::same(R)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(if last.is_empty() { "—".to_string() } else { preview });
             });
@@ -587,6 +718,7 @@ fn main() -> eframe::Result {
         "AudioTransfer",
         opts,
         Box::new(|cc| {
+            load_theme();
             setup_style(&cc.egui_ctx);
             Ok(Box::new(App::new()))
         }),

@@ -31,15 +31,18 @@ import android.widget.Toast
 /** Ecranul principal. Interfața e construită din cod ca să fie totul într-un singur loc. */
 class MainActivity : Activity() {
     // ---- culori
-    private val cBg = Color.parseColor("#0E1014")
-    private val cCard = Color.parseColor("#181B22")
-    private val cTile = Color.parseColor("#222631")
-    private val cAccent = Color.parseColor("#5B8CFF")
+    private val th by lazy { Themes.current(this) }
+    private val cBg get() = th.bg
+    private val cCard get() = th.card
+    private val cTile get() = th.tile
+    private val cAccent get() = th.accent
+    private val cAccentBg get() = th.accentBg
+    private val cText get() = th.text
     private val cGreen = Color.parseColor("#34C759")
     private val cAmber = Color.parseColor("#FFB020")
     private val cRed = Color.parseColor("#FF5A5F")
-    private val cGray = Color.parseColor("#8A8F98")
-    private val cSub = Color.parseColor("#9AA0AA")
+    private val cGray get() = th.dim
+    private val cSub get() = th.sub
 
     private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
     private val ui = Handler(Looper.getMainLooper())
@@ -69,14 +72,15 @@ class MainActivity : Activity() {
     private var micFrame = 50
 
     private val bitrates = intArrayOf(16, 24, 32, 48, 64, 96, 128, 160, 192, 256)
-    private val presets = listOf(Triple("⚡", "Minimă", 15), Triple("⚖", "Normală", 40), Triple("📶", "Stabilă", 100))
+    private val presets = listOf(Triple("⚡", "Mică", 15), Triple("⚖", "Medie", 40), Triple("📶", "Mare", 100))
+    private var autoBuf = true
+    private lateinit var autoChip: TextView
 
     private var pendingConnect = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = cBg
-        window.navigationBarColor = cBg
+        Themes.applyBars(this, th)
         buildUi()
         load()
         ip.addTextChangedListener(object : android.text.TextWatcher {
@@ -121,7 +125,7 @@ class MainActivity : Activity() {
     private fun clickable(color: Int, radiusDp: Int, stroke: Int? = null) =
         RippleDrawable(ColorStateList.valueOf(Color.parseColor("#33FFFFFF")), round(color, radiusDp, stroke), round(Color.WHITE, radiusDp))
 
-    private fun text(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
+    private fun text(s: String, size: Float, color: Int = cText, bold: Boolean = false) = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(color)
@@ -131,7 +135,7 @@ class MainActivity : Activity() {
     private fun card(parent: LinearLayout, top: Int = 12): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(cCard, 22)
+            background = round(cCard, 6)
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
@@ -149,7 +153,7 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }
         private val e = text(emoji, 24f)
-        private val t = text(title, 15f, Color.WHITE, true).apply { setPadding(0, dp(6), 0, 0) }
+        private val t = text(title, 15f, cText, true).apply { setPadding(0, dp(6), 0, 0) }
         private val s = text(sub, 12f, cSub)
 
         init {
@@ -159,9 +163,9 @@ class MainActivity : Activity() {
         }
 
         fun setActive(on: Boolean, subText: String? = null) {
-            view.background = clickable(if (on) Color.parseColor("#233457") else cTile, 18, if (on) cAccent else null)
+            view.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
             s.text = subText ?: sub
-            s.setTextColor(if (on) Color.parseColor("#BFD0FF") else cSub)
+            s.setTextColor(if (on) cText else cSub)
         }
     }
 
@@ -178,8 +182,8 @@ class MainActivity : Activity() {
     }
 
     private fun setChip(v: TextView, on: Boolean) {
-        v.background = clickable(if (on) Color.parseColor("#233457") else cTile, 14, if (on) cAccent else null)
-        v.setTextColor(if (on) Color.WHITE else cSub)
+        v.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
+        v.setTextColor(if (on) cText else cSub)
     }
 
     private fun slider(max: Int, onChange: (Int) -> Unit, onStop: () -> Unit = {}) = SeekBar(this).apply {
@@ -196,7 +200,7 @@ class MainActivity : Activity() {
     /** Antet care deschide/închide o secțiune. */
     private fun collapsible(parent: LinearLayout, title: String, startOpen: Boolean, key: String): LinearLayout {
         val c = card(parent)
-        val head = text("", 15f, Color.WHITE, true)
+        val head = text("", 15f, cText, true)
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
         fun upd() { head.text = (if (body.visibility == View.VISIBLE) "▾  " else "▸  ") + title }
         body.visibility = if (prefs.getBoolean(key, startOpen)) View.VISIBLE else View.GONE
@@ -219,14 +223,14 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(20), dp(16), dp(32))
         }
 
-        root.addView(text("AudioTransfer", 26f, Color.WHITE, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
+        root.addView(text("AudioTransfer", 26f, cText, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
 
         // ---- cardul de stare
         val hero = card(root, 8)
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dot = text("●", 18f, cGray)
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        stTitle = text("Deconectat", 20f, Color.WHITE, true)
+        stTitle = text("Deconectat", 20f, cText, true)
         stSub = text("", 13f, cSub)
         titles.addView(stTitle); titles.addView(stSub)
         head.addView(dot); head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
@@ -236,24 +240,24 @@ class MainActivity : Activity() {
         ip = EditText(this).apply {
             hint = "IP-ul PC-ului"
             setHintTextColor(cGray)
-            setTextColor(Color.WHITE)
+            setTextColor(cText)
             textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
-            background = round(cTile, 14)
+            background = round(cTile, 4)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pcBox.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
         fun iconBtn(label: String, f: () -> Unit) = pcBox.addView(text(label, 18f).apply {
             gravity = Gravity.CENTER
-            background = clickable(cTile, 14)
+            background = clickable(cTile, 4)
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         iconBtn("🔍") { discover() }
         iconBtn("🕘") { showRecent() }
         hero.addView(pcBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        btnConnect = text("Conectează", 17f, Color.WHITE, true).apply {
+        btnConnect = text("Conectează", 17f, cText, true).apply {
             gravity = Gravity.CENTER
             setOnClickListener { toggle() }
         }
@@ -280,22 +284,23 @@ class MainActivity : Activity() {
         sectionTitle(root, "ÎNTÂRZIERE")
         val lat = card(root, 6)
         val pr = row(lat, 0)
+        autoChip = chip(pr, "🤖 Auto") { setAuto(true) }
         presetChips = presets.map { (e, n, ms) -> ms to chip(pr, "$e $n") { setBuffer(ms) } }
         bufLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(12), 0, 0) }
         lat.addView(bufLabel)
-        bufBar = slider(295, { p -> onBuffer(p + 5) }, { save() })
+        bufBar = slider(295, { p -> onBuffer(p + 5) }, { setAuto(false); save() })
         lat.addView(bufBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        lat.addView(text("Mai mic = mai rapid. Dacă se aude sacadat, alege una mai mare.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
+        lat.addView(text("🤖 Auto măsoară Wi-Fi-ul și alege singur cel mai mic buffer fără sacadări. Manual: mai mic = mai rapid.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
 
         // ---- detalii
-        details = text("", 12f, Color.parseColor("#C9CED6")).apply { typeface = Typeface.MONOSPACE }
+        details = text("", 12f, cText).apply { typeface = Typeface.MONOSPACE }
         collapsible(root, "📊  Detalii conexiune", false, "openDetails").addView(details)
 
         // ---- avansate
         advanced = collapsible(root, "⚙  Setări avansate", false, "openAdvanced")
         swAuto = Switch(this).apply {
             text = "Conectare automată la deschidere"
-            setTextColor(Color.WHITE)
+            setTextColor(cText)
             thumbTintList = ColorStateList.valueOf(cAccent)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
         }
@@ -313,6 +318,12 @@ class MainActivity : Activity() {
         advanced.addView(text("Microfon: mărime pachet", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
         val fr = row(advanced, 0)
         frameChips = listOf(25, 50, 100, 200).map { f -> f to chip(fr, "${f / 10f} ms") { micFrame = f; micSettingsChanged() } }
+        advanced.addView(text("Temă", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        val tr = row(advanced, 0)
+        Themes.all.forEachIndexed { i, p ->
+            val v = chip(tr, p.name) { Themes.set(this, i); recreate() }
+            setChip(v, i == Themes.index(this))
+        }
         advanced.addView(text("Codecul și mărimea pachetului pentru sunetul PC-ului se aleg în aplicația de pe PC.", 12f, cSub)
             .apply { setPadding(dp(4), dp(14), 0, 0) })
 
@@ -334,7 +345,9 @@ class MainActivity : Activity() {
         brBar.progress = bitrates.indexOf(prefs.getInt("micBitrate", 64)).coerceAtLeast(0)
         brLabel.text = "Microfon: bitrate Opus ${bitrates[brBar.progress]} kbps"
         bufBar.progress = prefs.getInt("buffer", 40) - 5
+        autoBuf = prefs.getBoolean("bufAuto", true)
         onBuffer(bufBar.progress + 5)
+        setAuto(autoBuf)
         refreshChips()
     }
 
@@ -344,6 +357,7 @@ class MainActivity : Activity() {
             .putBoolean("speaker", speaker)
             .putBoolean("mic", mic)
             .putInt("buffer", bufBar.progress + 5)
+            .putBoolean("bufAuto", autoBuf)
             .putInt("micCodec", micCodec)
             .putInt("micBitrate", bitrates[brBar.progress])
             .putInt("micFrame", micFrame)
@@ -357,15 +371,37 @@ class MainActivity : Activity() {
         brBar.alpha = if (brBar.isEnabled) 1f else 0.4f
     }
 
+    private fun setAuto(on: Boolean) {
+        autoBuf = on
+        Engine.current?.cfg?.autoBuffer = on
+        setChip(autoChip, on)
+        presetChips.forEach { (p, v) -> setChip(v, !on && p == bufBar.progress + 5) }
+        bufBar.alpha = if (on) 0.4f else 1f
+        updateBufLabel()
+        save()
+    }
+
+    private fun updateBufLabel() {
+        if (!this::bufLabel.isInitialized) return
+        bufLabel.text = if (autoBuf) {
+            val t = Engine.current?.stats?.targetMs ?: 0
+            if (t > 0) "Buffer automat: acum $t ms" else "Buffer automat: se calculează după conectare"
+        } else "Buffer redare: ${bufBar.progress + 5} ms"
+    }
+
     private fun setBuffer(ms: Int) {
+        autoBuf = false
+        Engine.current?.cfg?.autoBuffer = false
+        setChip(autoChip, false)
+        bufBar.alpha = 1f
         bufBar.progress = ms - 5
         onBuffer(ms)
         save()
     }
 
     private fun onBuffer(ms: Int) {
-        bufLabel.text = "Buffer redare: $ms ms"
-        presetChips.forEach { (p, v) -> setChip(v, p == ms) }
+        presetChips.forEach { (p, v) -> setChip(v, !autoBuf && p == ms) }
+        updateBufLabel()
         Engine.current?.cfg?.bufferMs = ms // se aplică imediat
     }
 
@@ -402,7 +438,7 @@ class MainActivity : Activity() {
         bufferMs = bufBar.progress + 5,
         name = Build.MODEL ?: "Android",
         pcName = prefs.getString("name_${ip.text.toString().trim()}", null),
-    )
+    ).also { it.autoBuffer = autoBuf }
 
     // ------------------------------------------------------------------ acțiuni
 
@@ -523,11 +559,13 @@ class MainActivity : Activity() {
             stSub.text = if (host.isEmpty()) "Apasă 🔍 ca să găsesc PC-ul" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
             pcBox.visibility = View.VISIBLE
             btnConnect.text = "Conectează"
-            btnConnect.background = clickable(cAccent, 28)
+            btnConnect.setTextColor(th.onAccent)
+            btnConnect.background = clickable(cAccent, 4)
             details.text = "Nu ești conectat."
             return
         }
 
+        updateBufLabel()
         val st = s.stats
         st.movedTo?.let { newIp ->
             st.movedTo = null
@@ -538,7 +576,8 @@ class MainActivity : Activity() {
         }
         pcBox.visibility = View.GONE
         btnConnect.text = "Deconectează"
-        btnConnect.background = clickable(Color.parseColor("#2A2F3A"), 28, cRed)
+        btnConnect.setTextColor(cText)
+        btnConnect.background = clickable(cTile, 4, cRed)
 
         val noAnswer = System.currentTimeMillis() - maxOf(st.lastPong, st.startedAt) > 3000
         val pc = Engine.pcLabel(this)
@@ -565,7 +604,7 @@ class MainActivity : Activity() {
         if (s.cfg.speaker) {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500
             sb.append("Sunet:     ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
-            sb.append("Buffer:    %.0f ms\n".format(st.bufferedMs))
+            sb.append("Buffer:    %.0f ms  (țintă %d ms%s)\n".format(st.bufferedMs, st.targetMs, if (s.cfg.autoBuffer) ", automat" else ""))
             sb.append("Pachete:   %d  (pierdute %d)\n".format(st.rxPackets, st.lost))
             sb.append("Goluri:    %d   aruncate: %d   reporniri: %d\n".format(st.underruns, st.dropped, st.restarts))
         }

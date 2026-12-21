@@ -52,10 +52,12 @@ pub struct MicSettings {
     /// buffer țintă în ms; mai mic = întârziere mai mică, dar risc de sacadări
     pub buffer_ms: u32,
     pub virtual_mic: bool,
+    /// buffer calculat automat după cât de stabil e Wi-Fi-ul
+    pub auto_buffer: bool,
 }
 
 impl Default for MicSettings {
     fn default() -> Self {
-        Self { buffer_ms: 30, virtual_mic: true }
+        Self { buffer_ms: 30, virtual_mic: true, auto_buffer: true }
     }
 }

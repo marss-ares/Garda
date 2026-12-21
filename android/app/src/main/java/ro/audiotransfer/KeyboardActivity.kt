@@ -36,6 +36,9 @@ class KeyboardActivity : Activity() {
     private lateinit var btnWin: Button
     private var mods = 0
     private val echoBuf = StringBuilder()
+    /** cuvântul în lucru (mod cu sugestii): se vede pe telefon, ajunge pe PC după ce îl alegi */
+    private var pending = ""
+    private val th by lazy { Themes.current(this) }
     private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
 
     private val ctl get() = Engine.control
@@ -46,17 +49,16 @@ class KeyboardActivity : Activity() {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
-        window.statusBarColor = Color.parseColor("#0E1014")
-        window.navigationBarColor = Color.parseColor("#0E1014")
+        Themes.applyBars(this, th)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(14), dp(12), dp(6))
-            setBackgroundColor(Color.parseColor("#0E1014"))
+            setBackgroundColor(th.bg)
         }
         root.addView(TextView(this).apply {
-            text = "⌨  Tastatură PC"; textSize = 22f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+            text = "⌨  Tastatură PC"; textSize = 22f; setTextColor(th.text); setTypeface(typeface, Typeface.BOLD)
         })
-        status = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#9AA0AA")); setPadding(0, dp(2), 0, 0) }
+        status = TextView(this).apply { textSize = 13f; setTextColor(th.sub); setPadding(0, dp(2), 0, 0) }
         root.addView(status)
 
         echo = TextView(this).apply {
@@ -64,9 +66,9 @@ class KeyboardActivity : Activity() {
             typeface = Typeface.MONOSPACE
             gravity = Gravity.BOTTOM
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#6B717C"))
-            background = GradientDrawable().apply { cornerRadius = 22 * d; setColor(Color.parseColor("#181B22")) }
+            setTextColor(th.text)
+            setHintTextColor(th.dim)
+            background = GradientDrawable().apply { cornerRadius = 6 * d; setColor(th.card) }
             hint = "Atinge aici și scrie. Textul apare direct pe PC, în fereastra activă."
         }
         input = RemoteInput(this).apply { addView(echo, LinearLayout.LayoutParams(-1, -1)) }
@@ -102,15 +104,17 @@ class KeyboardActivity : Activity() {
         key(r2, "🔇") { special(Control.K_MUTE) }
         key(r2, "📋→PC") { sendClipboard() }
         key(r2, "PC→📋") { ctl?.requestClipboard() ?: notConnected() }
-        key(r2, "⌫ ecran") { echoBuf.clear(); echo.text = "" }
+        key(r2, "⌫ ecran") { echoBuf.clear(); showEcho() }
         root.addView(scroll(r2))
 
         val sw = Switch(this).apply {
-            text = "Sugestii tastatură (corectură, swipe)"
-            setTextColor(Color.parseColor("#9AA0AA"))
+            text = "Sugestii: cuvânt cu cuvânt (alegi sugestia, apoi ajunge pe PC)"
+            setTextColor(th.sub)
             textSize = 13f
-            isChecked = prefs.getBoolean("kbSuggest", false)
+            isChecked = prefs.getBoolean("kbSuggest", true)
             setOnCheckedChangeListener { _, on ->
+                // cuvântul neterminat pleacă pe PC înainte de schimbarea modului
+                if (pending.isNotEmpty()) { ctl?.text(pending); echoBuf.append(pending); onComposing("") }
                 prefs.edit().putBoolean("kbSuggest", on).apply()
                 input.suggestions = on
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(input)
@@ -158,11 +162,11 @@ class KeyboardActivity : Activity() {
         val b = Button(this).apply {
             text = label
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(th.text)
             stateListAnimator = null
             background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.parseColor("#33FFFFFF")),
-                GradientDrawable().apply { cornerRadius = 12 * d; setColor(Color.parseColor("#222631")) }, null
+                GradientDrawable().apply { cornerRadius = 4 * d; setColor(th.tile) }, null
             )
             minWidth = 0; minimumWidth = 0
             setPadding((14 * resources.displayMetrics.density).toInt(), 0, (14 * resources.displayMetrics.density).toInt(), 0)
@@ -185,7 +189,7 @@ class KeyboardActivity : Activity() {
     private fun refreshMods() {
         for ((b, m) in listOf(btnCtrl to Control.MOD_CTRL, btnAlt to Control.MOD_ALT, btnWin to Control.MOD_SUPER)) {
             b.alpha = if (mods and m != 0) 1f else 0.6f
-            b.setTextColor(if (mods and m != 0) Color.parseColor("#4FC3F7") else Color.WHITE)
+            b.setTextColor(if (mods and m != 0) th.accent else th.text)
         }
     }
 
@@ -209,6 +213,23 @@ class KeyboardActivity : Activity() {
 
     // ---- ce vine de la tastatura telefonului
 
+    /** Textul de pe ecran: ce s-a trimis + cuvântul în lucru (subliniat, în culoarea temei). */
+    private fun showEcho() {
+        val sp = android.text.SpannableStringBuilder(echoBuf)
+        if (pending.isNotEmpty()) {
+            val st = sp.length
+            sp.append(pending)
+            sp.setSpan(android.text.style.UnderlineSpan(), st, sp.length, 0)
+            sp.setSpan(android.text.style.ForegroundColorSpan(th.accent), st, sp.length, 0)
+        }
+        echo.text = sp
+    }
+
+    fun onComposing(w: String) {
+        pending = w
+        showEcho()
+    }
+
     fun onText(t: String) {
         val c = ctl ?: return
         if (mods != 0 && t.length == 1 && t[0] != ' ') {
@@ -219,18 +240,18 @@ class KeyboardActivity : Activity() {
         }
         echoBuf.append(t)
         if (echoBuf.length > 2000) echoBuf.delete(0, echoBuf.length - 1500)
-        echo.text = echoBuf
+        showEcho()
     }
 
     fun onBackspace(n: Int) {
         val c = ctl ?: return
         repeat(n) { c.key(Control.K_BACKSPACE, 0) }
         echoBuf.setLength(maxOf(0, echoBuf.length - n))
-        echo.text = echoBuf
+        showEcho()
     }
 
     fun onKey(code: Int) {
-        if (code == Control.K_ENTER) { echoBuf.append('\n'); echo.text = echoBuf }
+        if (code == Control.K_ENTER) { echoBuf.append('\n'); showEcho() }
         special(code)
     }
 
@@ -263,6 +284,12 @@ class KeyboardActivity : Activity() {
             out.initialSelEnd = 0
             return object : BaseInputConnection(this, false) {
                 private fun replaceComposing(new: String) {
+                    if (suggestions) {
+                        // cuvânt cu cuvânt: nu trimitem încă, doar arătăm pe telefon
+                        composing = new
+                        act.onComposing(new)
+                        return
+                    }
                     val old = composing
                     var p = 0
                     while (p < old.length && p < new.length && old[p] == new[p]) p++
@@ -273,6 +300,13 @@ class KeyboardActivity : Activity() {
 
                 override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                     val t = text?.toString() ?: ""
+                    if (suggestions) {
+                        // cuvântul ales (sau corectat de tastatură) pleacă acum pe PC, întreg
+                        composing = ""
+                        act.onComposing("")
+                        if (t == "\n") act.onKey(Control.K_ENTER) else act.onText(t)
+                        return true
+                    }
                     if (t == "\n") {
                         replaceComposing(""); composing = ""
                         act.onKey(Control.K_ENTER)
@@ -289,11 +323,22 @@ class KeyboardActivity : Activity() {
                 }
 
                 override fun finishComposingText(): Boolean {
+                    if (suggestions && composing.isNotEmpty()) {
+                        val w = composing
+                        composing = ""
+                        act.onComposing("")
+                        act.onText(w)
+                    }
                     composing = ""
                     return true
                 }
 
                 override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                    if (suggestions && composing.isNotEmpty() && beforeLength > 0) {
+                        composing = composing.dropLast(beforeLength)
+                        act.onComposing(composing)
+                        return true
+                    }
                     if (beforeLength > 0) {
                         val fromComposing = minOf(beforeLength, composing.length)
                         composing = composing.dropLast(fromComposing)
@@ -306,9 +351,16 @@ class KeyboardActivity : Activity() {
                 override fun sendKeyEvent(event: KeyEvent): Boolean {
                     if (event.action != KeyEvent.ACTION_DOWN) return true
                     when (event.keyCode) {
-                        KeyEvent.KEYCODE_DEL -> { composing = ""; act.onBackspace(1) }
+                        KeyEvent.KEYCODE_DEL -> {
+                            if (suggestions && composing.isNotEmpty()) {
+                                composing = composing.dropLast(1); act.onComposing(composing)
+                            } else { composing = ""; act.onBackspace(1) }
+                        }
                         KeyEvent.KEYCODE_FORWARD_DEL -> act.onKey(Control.K_DELETE)
-                        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> act.onKey(Control.K_ENTER)
+                        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            finishComposingText()
+                            act.onKey(Control.K_ENTER)
+                        }
                         KeyEvent.KEYCODE_TAB -> act.onKey(Control.K_TAB)
                         KeyEvent.KEYCODE_ESCAPE -> act.onKey(Control.K_ESC)
                         KeyEvent.KEYCODE_DPAD_LEFT -> act.onKey(Control.K_LEFT)
@@ -326,6 +378,7 @@ class KeyboardActivity : Activity() {
                 }
 
                 override fun performEditorAction(actionCode: Int): Boolean {
+                    finishComposingText()
                     act.onKey(Control.K_ENTER)
                     return true
                 }

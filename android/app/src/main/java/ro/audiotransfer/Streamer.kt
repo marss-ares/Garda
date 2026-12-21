@@ -32,6 +32,8 @@ class Config(
 ) {
     /** Se poate schimba din mers. */
     @Volatile var bufferMs: Int = bufferMs
+    /** Buffer calculat automat după cât de stabil e Wi-Fi-ul. Se poate schimba din mers. */
+    @Volatile var autoBuffer: Boolean = false
 }
 
 class Stats {
@@ -41,6 +43,8 @@ class Stats {
     @Volatile var bufferedMs = 0f
     @Volatile var underruns = 0
     @Volatile var restarts = 0
+    /** Buffer-ul țintă folosit acum (automat sau manual), ms. */
+    @Volatile var targetMs = 0
     @Volatile var dropped = 0L
     @Volatile var micPackets = 0L
     @Volatile var rxFormat = ""
@@ -169,6 +173,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
         am.registerAudioDeviceCallback(deviceCallback, android.os.Handler(android.os.Looper.getMainLooper()))
         routeChanged = false
+        val auto = AutoBuffer()
         var lastHead = -1L
         var headMovedAt = System.currentTimeMillis()
         val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
@@ -204,6 +209,14 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         var lostNow = 0L
                         if (lastSeq >= 0) {
                             val d = (seq - lastSeq) and 0xffffffffL
+                            if (d > 0x7fffffffL && ((lastSeq - seq) and 0xffffffffL) > 500) {
+                                // PC-ul a repornit programul și numără iar de la 0: o luăm de la capăt
+                                lastSeq = -1
+                                auto.reset()
+                            }
+                        }
+                        if (lastSeq >= 0) {
+                            val d = (seq - lastSeq) and 0xffffffffL
                             if (d == 0L || d > 0x7fffffffL) continue // duplicat / întârziat
                             lostNow = d - 1
                             stats.lost += lostNow
@@ -211,8 +224,12 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         lastSeq = seq
 
                         // (re)creăm AudioTrack dacă s-a schimbat formatul sau buffer-ul
-                        val target = cfg.bufferMs
-                        val wantBuf = maxOf(target * 2 + 40, 80)
+                        val frameMs = fs * 1000.0 / Protocol.SAMPLE_RATE
+                        auto.onPacket(System.nanoTime(), seq, frameMs)
+                        val target = if (cfg.autoBuffer) Math.round(auto.targetMs).toInt() else cfg.bufferMs
+                        stats.targetMs = target
+                        // în modul automat capacitatea e fixă (nu adaugă întârziere, noi controlăm cât e în coadă)
+                        val wantBuf = if (cfg.autoBuffer) 700 else maxOf(target * 2 + 40, 80)
                         if (routeChanged && track != null) {
                             // căști / Bluetooth conectate sau scoase: AudioTrack nou, pe ieșirea curentă
                             routeChanged = false
@@ -257,6 +274,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                             t.pause()
                             playing = false
                             stats.underruns++
+                            auto.onUnderrun()
                             written = (t.playbackHeadPosition.toLong() and 0xffffffffL)
                         }
                         if (queued > targetFrames + maxOf(targetFrames, 960L)) dropping = true

@@ -34,6 +34,7 @@ pub struct Status {
     pub virtual_mic: String,
     pub mic_latency_ms: f32,
     pub mic_dropped: u64,
+    pub mic_target_ms: u32,
 }
 
 pub struct Shared {
@@ -362,6 +363,9 @@ fn mic_loop(s: Arc<Shared>, rx: Receiver<Vec<u8>>) {
     let mut bytes: Vec<u8> = Vec::new();
     let mut count: u64 = 0;
     let mut dropping = false;
+    let mut auto = crate::jitter::AutoBuffer::new();
+    let mut auto_ms: u32 = 30;
+    let mut auto_changed = Instant::now();
 
     while s.running.load(Ordering::Relaxed) {
         let ms = *s.mic.lock().unwrap();
@@ -407,6 +411,13 @@ fn mic_loop(s: Arc<Shared>, rx: Receiver<Vec<u8>>) {
         // pierderi / ordine
         let mut lost = 0u32;
         if let Some(l) = last_seq {
+            if h.seq.wrapping_sub(l) > u32::MAX / 2 && l.wrapping_sub(h.seq) > 500 {
+                // telefonul a repornit fluxul și numără iar de la 0
+                last_seq = None;
+                auto.reset();
+            }
+        }
+        if let Some(l) = last_seq {
             let d = h.seq.wrapping_sub(l);
             if d == 0 || d > u32::MAX / 2 {
                 continue; // duplicat sau întârziat -> ignorăm
@@ -415,11 +426,21 @@ fn mic_loop(s: Arc<Shared>, rx: Receiver<Vec<u8>>) {
         }
         last_seq = Some(h.seq);
 
-        if out.as_ref().map(|o| (o.channels, o.buffer_ms, o.frame_samples)) != Some((h.channels, ms.buffer_ms, fs)) {
+        // buffer automat: redeschidem redarea doar la schimbări clare (fiecare redeschidere = mic click)
+        auto.on_packet(h.seq, fs as f64 * 1000.0 / SAMPLE_RATE as f64);
+        let a = ((auto.target_ms / 5.0).ceil() * 5.0) as u32;
+        if a > auto_ms || (a + 10 <= auto_ms && auto_changed.elapsed() > Duration::from_secs(15)) {
+            auto_ms = a;
+            auto_changed = Instant::now();
+        }
+        let want_buf = if ms.auto_buffer { auto_ms } else { ms.buffer_ms };
+        set_status(&s, |st| st.mic_target_ms = want_buf);
+
+        if out.as_ref().map(|o| (o.channels, o.buffer_ms, o.frame_samples)) != Some((h.channels, want_buf, fs)) {
             let dev = if vmic.is_some() { Some(VSINK) } else { None };
-            match audio::open_playback(h.channels, ms.buffer_ms, fs, dev) {
+            match audio::open_playback(h.channels, want_buf, fs, dev) {
                 Ok(pa) => {
-                    out = Some(Out { pa, channels: h.channels, buffer_ms: ms.buffer_ms, frame_samples: fs });
+                    out = Some(Out { pa, channels: h.channels, buffer_ms: want_buf, frame_samples: fs });
                     set_status(&s, |st| st.mic = format!("primesc – {}", if h.codec == CODEC_OPUS { "Opus" } else { "PCM" }));
                 }
                 Err(e) => {
