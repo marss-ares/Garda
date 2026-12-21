@@ -216,6 +216,17 @@ fn sub(ui: &mut egui::Ui, s: impl Into<String>) {
 }
 
 /// Buton mare, "tile", evidențiat când e activ.
+/// Element din bara laterală: iconiță + nume, pe toată lățimea, aliniat la stânga.
+fn nav_item(ui: &mut egui::Ui, active: bool, icon: &str, name: &str) -> bool {
+    let col = if active { t().text } else { t().sub };
+    let b = egui::Button::new(egui::RichText::new(format!("{icon}   {name}")).size(15.0).color(col))
+        .fill(if active { t().accent_bg } else { egui::Color32::TRANSPARENT })
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(egui::CornerRadius::same(R))
+        .min_size(egui::vec2(0.0, 38.0));
+    ui.add(b).clicked()
+}
+
 fn chip(ui: &mut egui::Ui, active: bool, text: &str) -> bool {
     let b = egui::Button::new(egui::RichText::new(text).size(15.0).color(if active { t().text } else { t().sub }))
         .fill(if active { t().accent_bg } else { t().tile })
@@ -240,6 +251,43 @@ enum Tab {
     Mic,
     Keyboard,
     Log,
+    Settings,
+}
+
+const NAV: [(Tab, &str, &str); 6] = [
+    (Tab::Home, "\u{E0F5}", "Acasă"),
+    (Tab::Sound, "\u{E1AB}", "Sunet"),
+    (Tab::Mic, "\u{E118}", "Microfon"),
+    (Tab::Keyboard, "\u{E284}", "Tastatură și clipboard"),
+    (Tab::Log, "\u{E45F}", "Jurnal"),
+    (Tab::Settings, "\u{E154}", "Setări"),
+];
+
+/// Ce se poate căuta din bara laterală: (nume, cuvinte cheie, pagină).
+const SEARCH: [(&str, &str, Tab); 16] = [
+    ("IP-ul PC-ului", "ip adresa conectare telefon", Tab::Home),
+    ("Dispozitive conectate", "telefon dispozitive conectate", Tab::Home),
+    ("Întârziere (presetări)", "intarziere latenta lag presetari rapid", Tab::Home),
+    ("Codec Opus / PCM", "codec opus pcm compresie", Tab::Sound),
+    ("Bitrate (kbps)", "bitrate kbps calitate", Tab::Sound),
+    ("Mărime pachet", "pachet frame ms", Tab::Sound),
+    ("Stereo / Mono", "stereo mono canale", Tab::Sound),
+    ("Buffer microfon", "buffer microfon auto", Tab::Mic),
+    ("Microfon virtual", "microfon virtual discord obs zoom", Tab::Mic),
+    ("Activează tastatura", "tastatura uinput parola wayland", Tab::Keyboard),
+    ("Clipboard", "clipboard copiere imagine", Tab::Keyboard),
+    ("Jurnal", "jurnal log erori", Tab::Log),
+    ("Temă", "tema culori gri luminos albastru grafit", Tab::Settings),
+    ("Pornire automată", "pornire automata login autostart", Tab::Settings),
+    ("Instalare / dezinstalare", "instalare dezinstalare meniu", Tab::Settings),
+    ("Despre Garda", "despre versiune licente", Tab::Settings),
+];
+
+fn norm(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c { 'ă' | 'â' => 'a', 'î' => 'i', 'ș' | 'ş' => 's', 'ț' | 'ţ' => 't', c => c })
+        .collect()
 }
 
 /// Presetări de întârziere pentru sunetul PC -> telefon.
@@ -259,6 +307,7 @@ struct App {
     autostart: bool,
     tab: Tab,
     copied: Option<std::time::Instant>,
+    query: String,
 }
 
 impl App {
@@ -282,6 +331,7 @@ impl App {
             autostart: autostart_path().is_some_and(|p| p.exists()),
             tab: Tab::Home,
             copied: None,
+            query: String::new(),
         };
         a.recheck();
         a
@@ -306,11 +356,19 @@ impl eframe::App for App {
         if self.checked.elapsed() > Duration::from_secs(3) {
             self.recheck();
         }
-        egui::Frame::new().fill(t().bg).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
-            self.header(ui);
-            ui.add_space(6.0);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.page(ui));
-        });
+        egui::Panel::left("nav")
+            .exact_size(230.0)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(t().card).inner_margin(egui::Margin::same(14)))
+            .show(ui, |ui| self.sidebar(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(t().bg).inner_margin(egui::Margin::same(18)))
+            .show(ui, |ui| {
+                let title = NAV.iter().find(|n| n.0 == self.tab).map(|n| n.2).unwrap_or("");
+                ui.label(egui::RichText::new(title).size(22.0).color(t().text));
+                ui.add_space(8.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.page(ui));
+            });
     }
 
     fn on_exit(&mut self) {
@@ -321,39 +379,58 @@ impl eframe::App for App {
 }
 
 impl App {
-    fn header(&mut self, ui: &mut egui::Ui) {
-        let n = self.engine.as_ref().map(|e| e.shared.clients.lock().unwrap().len()).unwrap_or(0);
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Garda").size(24.0).strong().color(t().text));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (dot, txt) = if self.error.is_some() {
-                    (egui::Color32::RED, "eroare".to_string())
-                } else if n == 0 {
-                    (AMBER, "aștept telefonul".to_string())
-                } else {
-                    (GREEN, if n == 1 { "1 telefon conectat".into() } else { format!("{n} telefoane conectate") })
-                };
-                egui::Frame::new().fill(t().card).corner_radius(egui::CornerRadius::same(R)).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("●").color(dot));
-                        ui.label(egui::RichText::new(txt).color(t().text));
-                    });
-                });
-            });
+            ui.label(egui::RichText::new("\u{E158}").size(22.0).color(t().accent));
+            ui.label(egui::RichText::new("Garda").size(22.0).color(t().text));
         });
+        ui.add_space(10.0);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.query)
+                .hint_text("\u{E151}  Caută în setări…")
+                .desired_width(f32::INFINITY)
+                .margin(egui::Margin::symmetric(10, 8)),
+        );
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            for (t, name) in [
-                (Tab::Home, "\u{E0F5} Acasă"),
-                (Tab::Sound, "\u{E1AB} Sunet"),
-                (Tab::Mic, "\u{E118} Microfon"),
-                (Tab::Keyboard, "\u{E284} Tastatură"),
-                (Tab::Log, "\u{E45F} Jurnal"),
-            ] {
-                if chip(ui, self.tab == t, name) {
-                    self.tab = t;
+
+        ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+            let q = norm(self.query.trim());
+            if !q.is_empty() {
+                let hits: Vec<_> = SEARCH.iter().filter(|(n, k, _)| norm(n).contains(&q) || norm(k).contains(&q)).collect();
+                if hits.is_empty() {
+                    sub(ui, "Nimic găsit.");
+                }
+                for (name, _, tab) in hits {
+                    let icon = NAV.iter().find(|n| n.0 == *tab).map(|n| n.1).unwrap_or("");
+                    if nav_item(ui, false, icon, name) {
+                        self.tab = *tab;
+                        self.query.clear();
+                    }
+                }
+                return;
+            }
+            for (tab, icon, name) in NAV {
+                if nav_item(ui, self.tab == tab, icon, name) {
+                    self.tab = tab;
                 }
             }
+        });
+
+        // jos: starea
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            let n = self.engine.as_ref().map(|e| e.shared.clients.lock().unwrap().len()).unwrap_or(0);
+            let (dot, txt) = if self.error.is_some() {
+                (egui::Color32::RED, "eroare".to_string())
+            } else if n == 0 {
+                (AMBER, "aștept telefonul".to_string())
+            } else {
+                (GREEN, if n == 1 { "1 telefon conectat".into() } else { format!("{n} telefoane conectate") })
+            };
+            sub(ui, format!("IP: {}", self.ip));
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("●").color(dot));
+                ui.label(egui::RichText::new(txt).color(t().text));
+            });
         });
     }
 
@@ -370,6 +447,7 @@ impl App {
             Tab::Mic => self.mic(ui),
             Tab::Keyboard => self.keyboard(ui),
             Tab::Log => self.log(ui),
+            Tab::Settings => self.settings(ui),
         }
     }
 
@@ -504,24 +582,15 @@ impl App {
                         s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("\u{E085} Clipboard trimis la {n} telefon(oane)") });
                     }
                 }
-                if ui.checkbox(&mut self.autostart, "Pornește automat la login").changed() {
-                    if let Err(e) = set_autostart(self.autostart) {
-                        s.log(format!("Nu pot seta pornirea automată: {e}"));
-                    }
-                }
-                if install::is_user_install() && ui.button("\u{E18E} Dezinstalează").clicked() {
-                    let _ = set_autostart(false);
-                    match install::uninstall() {
-                        Ok(()) => {
-                            s.log("Dezinstalat. Închid aplicația.");
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                        Err(e) => s.log(format!("Dezinstalarea a eșuat: {e}")),
-                    }
-                }
             });
         });
-        ui.add_space(4.0);
+    }
+
+    // ---------------------------------------------------------------- Setări
+
+    fn settings(&mut self, ui: &mut egui::Ui) {
+        let Some(engine) = &self.engine else { return };
+        let s = engine.shared.clone();
         card(ui, |ui| {
             title(ui, "\u{E1DD} Temă");
             ui.horizontal(|ui| {
@@ -532,6 +601,46 @@ impl App {
                     }
                 }
             });
+        });
+        ui.add_space(4.0);
+        card(ui, |ui| {
+            title(ui, "\u{E154} Pornire și instalare");
+            if ui.checkbox(&mut self.autostart, "Pornește Garda automat la login").changed() {
+                if let Err(e) = set_autostart(self.autostart) {
+                    s.log(format!("Nu pot seta pornirea automată: {e}"));
+                }
+            }
+            ui.add_space(4.0);
+            if install::is_installed() {
+                sub(ui, "Garda e instalată pe acest PC (apare în meniul de aplicații).");
+                if install::is_user_install() && ui.button("\u{E18E} Dezinstalează").clicked() {
+                    let _ = set_autostart(false);
+                    match install::uninstall() {
+                        Ok(()) => {
+                            s.log("Dezinstalat. Închid aplicația.");
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(e) => s.log(format!("Dezinstalarea a eșuat: {e}")),
+                    }
+                }
+            } else if primary(ui, "\u{E0B2} Instalează (fără parolă)") {
+                match install::install() {
+                    Ok(bin) => {
+                        if self.autostart {
+                            let _ = set_autostart_exe(true, bin.clone());
+                        }
+                        install::relaunch(&bin);
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    Err(e) => s.log(format!("Instalarea a eșuat: {e}")),
+                }
+            }
+        });
+        ui.add_space(4.0);
+        card(ui, |ui| {
+            title(ui, "\u{E0F9} Despre Garda");
+            sub(ui, format!("Versiunea {} · port {PORT} (UDP pentru sunet, TCP pentru tastatură și clipboard)", env!("CARGO_PKG_VERSION")));
+            sub(ui, "Iconițe: Lucide (licență ISC). Codec: Opus.");
         });
     }
 
