@@ -21,6 +21,19 @@ class LauncherTest {
     }
 
     @Test
+    fun launcherWithWidgets() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("launcher", 0).edit()
+            .putString("countdowns", "Vacanța|" + (System.currentTimeMillis() + 3L * 86_400_000))
+            .putString("weatherCity", "Chișinău")
+            .putBoolean("tandem", true)
+            .commit()
+        val a = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
+        assertNotNull(a.window.decorView)
+        Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup()
+    }
+
+    @Test
     fun settingsStart() {
         Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup()
     }

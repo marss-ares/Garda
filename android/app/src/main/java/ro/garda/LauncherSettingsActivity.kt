@@ -91,6 +91,27 @@ class LauncherSettingsActivity : Activity() {
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
+    /** Titlu, apoi data și ora. */
+    private fun addCountdown() {
+        val input = android.widget.EditText(this).apply { hint = "Ce aștepți? (ex. Vacanța)"; isSingleLine = true }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Numărătoare inversă")
+            .setView(android.widget.FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) })
+            .setPositiveButton("Alege data") { _, _ ->
+                val title = input.text.toString().trim().ifEmpty { "Eveniment" }
+                val c = java.util.Calendar.getInstance()
+                android.app.DatePickerDialog(this, { _, y, m, day ->
+                    android.app.TimePickerDialog(this, { _, h, min ->
+                        c.set(y, m, day, h, min, 0)
+                        Countdowns.add(this, title, c.timeInMillis)
+                        build()
+                    }, 9, 0, true).show()
+                }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }
+            .setNegativeButton("Renunță", null)
+            .show()
+    }
+
     private fun build() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
         root.addView(text("Setări", 26f, th.text, true))
@@ -106,6 +127,78 @@ class LauncherSettingsActivity : Activity() {
         switch(tandem, "Mod Tandem (iconița apare jos pe ecranul principal)", "tandem", false) { build() }
         if (lp.getBoolean("tandem", false)) {
             action(tandem, "Deschide Tandem", R.drawable.lc_monitor_up) { startActivity(Intent(this, TandemActivity::class.java)) }
+        }
+
+        val wd = section("Widget-uri pe ecranul principal", R.drawable.lc_layout_grid)
+        if (!Notifs.hasAccess(this)) {
+            wd.addView(text("Pentru muzica ce cântă acum și notificările din listă, Garda are nevoie de „Acces la notificări”. " +
+                "Dacă Android scrie „setare restricționată”: Info aplicație › ⋮ › Permite setările restricționate, apoi încearcă din nou.", 13f, th.sub))
+            action(wd, "Permite accesul la notificări", R.drawable.lc_bell) { startActivity(Notifs.accessIntent()) }
+            action(wd, "Info aplicație", R.drawable.lc_info) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            }
+        }
+        switch(wd, "Muzica ce cântă acum", "wMedia", true)
+        switch(wd, "Notificări sub aplicațiile favorite", "wNotifs", true)
+        switch(wd, "Următoarea alarmă", "wAlarm", true)
+        switch(wd, "Vremea", "wWeather", true)
+        val cityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val city = android.widget.EditText(this).apply {
+            hint = "Orașul (ex. Chișinău)"; setText(Weather.city(this@LauncherSettingsActivity))
+            setTextColor(th.text); setHintTextColor(th.dim); isSingleLine = true; textSize = 15f
+            background = round(th.tile); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        cityRow.addView(city, LinearLayout.LayoutParams(0, -2, 1f))
+        cityRow.addView(text("Salvează", 14f).apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10)); background = clickable(th.accentBg, th.accent)
+            setOnClickListener {
+                lp.edit().putString("weatherCity", city.text.toString().trim()).apply()
+                Weather.refresh(this@LauncherSettingsActivity, true) {
+                    val w = Weather.now
+                    android.widget.Toast.makeText(this@LauncherSettingsActivity,
+                        if (w != null) "Vremea: ${w.city}, ${w.temp}°" else "Nu găsesc orașul sau nu am internet", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        wd.addView(cityRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        // numărători inverse
+        wd.addView(text("Numărători inverse", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
+        Countdowns.all(this).forEachIndexed { i, c ->
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+            r.addView(text("${c.title} · ${java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale("ro")).format(java.util.Date(c.at))}", 14f),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply {
+                setImageResource(R.drawable.lc_x); imageTintList = ColorStateList.valueOf(th.sub)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setOnClickListener { Countdowns.remove(this@LauncherSettingsActivity, i); build() }
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            wd.addView(r)
+        }
+        action(wd, "Adaugă numărătoare inversă", R.drawable.lc_hourglass) { addCountdown() }
+
+        // widget-uri din alte aplicații
+        wd.addView(text("Widget-uri din aplicații", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
+        val lpr = getSharedPreferences("launcher", MODE_PRIVATE)
+        val ids = lpr.getString("widgets", "")!!.split(',').mapNotNull { it.toIntOrNull() }
+        val awm = android.appwidget.AppWidgetManager.getInstance(this)
+        for (id in ids) {
+            val info = awm.getAppWidgetInfo(id)
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+            r.addView(text(info?.loadLabel(packageManager) ?: "Widget dispărut", 14f), LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply {
+                setImageResource(R.drawable.lc_trash_2); imageTintList = ColorStateList.valueOf(th.sub)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setOnClickListener {
+                    runCatching { android.appwidget.AppWidgetHost(this@LauncherSettingsActivity, LauncherActivity.WIDGET_HOST_ID).deleteAppWidgetId(id) }
+                    lpr.edit().putString("widgets", ids.filter { it != id }.joinToString(",")).apply()
+                    build()
+                }
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            wd.addView(r)
+        }
+        action(wd, "Adaugă widget (orice aplicație, inclusiv Garda)", R.drawable.lc_plus) {
+            startActivity(Intent(this, LauncherActivity::class.java).putExtra(LauncherActivity.EXTRA_ADD_WIDGET, true))
         }
 
         val favs = section("Favorite", R.drawable.lc_history)

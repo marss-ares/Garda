@@ -50,6 +50,10 @@ class LauncherActivity : Activity() {
     private lateinit var clock: TextView
     private lateinit var date: TextView
     private lateinit var favList: LinearLayout
+    private lateinit var widgets: LinearLayout
+    private lateinit var info: LinearLayout
+    private lateinit var host: android.appwidget.AppWidgetHost
+    private val onNotifs: () -> Unit = { refreshLive() }
     private lateinit var bottom: LinearLayout
     private lateinit var bar: AlphabetBar
     private lateinit var panel: LinearLayout
@@ -77,16 +81,30 @@ class LauncherActivity : Activity() {
         AppRepo.load(this)
         buildUi()
         AppRepo.addListener(onAppsChanged)
+        Notifs.addListener(onNotifs)
+        host = android.appwidget.AppWidgetHost(this, WIDGET_HOST_ID)
         rebuild()
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { host.startListening() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { host.stopListening() }
     }
 
     override fun onDestroy() {
         AppRepo.removeListener(onAppsChanged)
+        Notifs.removeListener(onNotifs)
         super.onDestroy()
     }
 
     private val tick = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) = updateClock()
+        override fun onReceive(c: Context?, i: Intent?) { updateClock(); refreshLive() }
     }
 
     override fun onResume() {
@@ -95,7 +113,9 @@ class LauncherActivity : Activity() {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
         updateClock()
-        rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem)
+        Notifs.startMedia(this)
+        rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem, widget-uri)
+        Weather.refresh(this) { refreshLive() }
     }
 
     override fun onPause() {
@@ -107,6 +127,14 @@ class LauncherActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         closeDrawer()
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        if (i?.getBooleanExtra(EXTRA_ADD_WIDGET, false) == true) {
+            i.removeExtra(EXTRA_ADD_WIDGET)
+            root.post { pickWidget() }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -141,15 +169,21 @@ class LauncherActivity : Activity() {
         val clockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         clock = tv("", 56f).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
         date = tv("", 15f, subOnWall)
-        clockBox.addView(clock); clockBox.addView(date)
+        info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, 0) }
+        clockBox.addView(clock); clockBox.addView(date); clockBox.addView(info)
         clockBox.setOnClickListener { openClockApp() }
         header.addView(clockBox, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(iconButton(R.drawable.lc_search) { openDrawer(null, true) }, LinearLayout.LayoutParams(dp(44), dp(44)))
         home.addView(header)
 
-        // favoritele
+        // widget-uri (muzică, numărători, widget-uri din alte aplicații) + favorite jos
+        widgets = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
-        val favScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(favList) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(widgets, LinearLayout.LayoutParams(-1, -2))
+        col.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        col.addView(favList, LinearLayout.LayoutParams(-1, -2))
+        val favScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(col) }
         home.addView(favScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // jos: setări + Tandem
@@ -263,6 +297,8 @@ class LauncherActivity : Activity() {
                 .apply { setPadding(0, dp(8), 0, dp(8)) })
         }
         for (a in favs) favList.addView(appRow(a, size, icons, true))
+        refreshLive()
+        buildHostedWidgets()
 
         // jos: setări și (dacă e activat) Tandem
         bottom.removeAllViews()
@@ -294,8 +330,199 @@ class LauncherActivity : Activity() {
             setOnLongClickListener { appMenu(it, a, fav); true }
         }
         if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp((size * 1.35f).toInt()), dp((size * 1.35f).toInt())).apply { marginEnd = dp(16) })
-        row.addView(tv(a.label, size).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        nameRow.addView(tv(a.label, size).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        // notificările aplicației, direct în listă
+        val ns = if (fav && prefs.getBoolean("wNotifs", true)) Notifs.byPackage[a.component.packageName].orEmpty() else emptyList()
+        if (ns.isNotEmpty()) {
+            nameRow.addView(TextView(this).apply {
+                text = ns.size.toString(); textSize = 11f; setTextColor(th.onAccent); gravity = Gravity.CENTER
+                background = GradientDrawable().apply { setColor(th.accent); cornerRadius = 10 * d }
+                setPadding(dp(6), 0, dp(6), 0)
+            }, LinearLayout.LayoutParams(-2, dp(18)).apply { marginStart = dp(10) })
+            val n = ns[0]
+            texts.addView(nameRow)
+            texts.addView(tv(listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(": "), 13f, subOnWall).apply {
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                setOnClickListener { runCatching { n.intent?.send() }.onFailure { launch(a) } }
+            })
+        } else texts.addView(nameRow)
+        row.addView(texts)
         return row
+    }
+
+    // ------------------------------------------------------------------ widget-uri
+
+    private var mediaCard: View? = null
+    private var liveBox: LinearLayout? = null
+    private var notifsShown: Map<String, List<NotifItem>>? = null
+
+    /** Partea care se schimbă des: vreme, alarmă, muzică, numărători, notificări. */
+    private fun refreshLive() {
+        if (!this::info.isInitialized) return
+        // sub ceas: vremea și următoarea alarmă
+        info.removeAllViews()
+        val w = Weather.now
+        if (prefs.getBoolean("wWeather", true) && w != null) {
+            val (txt, ic) = Weather.describe(w.code)
+            info.addView(infoLine(ic, "${w.temp}°  $txt · ${w.city}  ${w.min}° / ${w.max}°"))
+        }
+        if (prefs.getBoolean("wAlarm", true)) {
+            val am = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            am.nextAlarmClock?.let {
+                info.addView(infoLine(R.drawable.lc_alarm_clock, "Alarmă " + SimpleDateFormat("EEE HH:mm", Locale("ro")).format(Date(it.triggerTime))))
+            }
+        }
+
+        // muzică + numărători
+        val box = liveBox ?: LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { liveBox = it; widgets.addView(it, 0) }
+        box.removeAllViews()
+        if (prefs.getBoolean("wMedia", true)) Notifs.mediaInfo()?.let { box.addView(mediaCard(it)) }
+        for (c in Countdowns.all(this)) {
+            box.addView(card().apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(ImageView(context).apply { setImageResource(R.drawable.lc_hourglass); imageTintList = ColorStateList.valueOf(th.accent) },
+                    LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+                addView(TextView(context).apply { text = c.title; textSize = 15f; setTextColor(th.text); isSingleLine = true },
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(context).apply { text = Countdowns.left(c.at); textSize = 15f; setTextColor(th.text); setTypeface(typeface, Typeface.BOLD) })
+            })
+        }
+        // notificările s-au schimbat: refacem lista de favorite
+        if (notifsShown !== Notifs.byPackage) {
+            val first = notifsShown == null
+            notifsShown = Notifs.byPackage
+            if (!first) rebuildFavoritesOnly()
+        }
+    }
+
+    private fun rebuildFavoritesOnly() {
+        favList.removeAllViews()
+        val size = prefs.getInt("favSize", 26).toFloat()
+        val icons = prefs.getBoolean("showIcons", true)
+        for (a in AppRepo.favorites(this)) favList.addView(appRow(a, size, icons, true))
+    }
+
+    private fun infoLine(icon: Int, text: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, 0)
+        addView(ImageView(context).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(subOnWall) },
+            LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
+        addView(tv(text, 14f, subOnWall))
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        background = GradientDrawable().apply { setColor(th.card and 0x00FFFFFF or (0xD9 shl 24)); cornerRadius = 8 * d }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+    }
+
+    private fun mediaCard(m: Notifs.MediaInfo): View {
+        val c = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        c.addView(ImageView(this).apply {
+            if (m.art != null) setImageBitmap(m.art) else { setImageResource(R.drawable.lc_music); imageTintList = ColorStateList.valueOf(th.sub); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { setColor(th.tile); cornerRadius = 4 * d }
+            clipToOutline = true
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(TextView(this).apply { text = m.title; textSize = 15f; setTextColor(th.text); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        t.addView(TextView(this).apply { text = m.artist; textSize = 13f; setTextColor(th.sub); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        val tc = Notifs.media?.transportControls
+        fun btn(icon: Int, f: () -> Unit) = c.addView(ImageView(this).apply {
+            setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text)
+            setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        btn(R.drawable.lc_skip_back) { tc?.skipToPrevious() }
+        btn(if (m.playing) R.drawable.lc_pause else R.drawable.lc_play) { if (m.playing) tc?.pause() else tc?.play() }
+        btn(R.drawable.lc_skip_forward) { tc?.skipToNext() }
+        c.setOnClickListener { packageManager.getLaunchIntentForPackage(m.app)?.let { startActivity(it) } }
+        return c
+    }
+
+    // ---- widget-uri din alte aplicații (și al nostru)
+
+    private fun widgetIds(): List<Int> = prefs.getString("widgets", "")!!.split(',').mapNotNull { it.toIntOrNull() }
+    private fun setWidgetIds(l: List<Int>) = prefs.edit().putString("widgets", l.joinToString(",")).apply()
+
+    private fun buildHostedWidgets() {
+        // păstrăm cardul „live” (primul copil) și refacem restul
+        while (widgets.childCount > 1) widgets.removeViewAt(1)
+        val awm = android.appwidget.AppWidgetManager.getInstance(this)
+        for (id in widgetIds()) {
+            val info = awm.getAppWidgetInfo(id) ?: continue
+            val v = runCatching { host.createView(this, id, info) }.getOrNull() ?: continue
+            v.setAppWidget(id, info)
+            val h = maxOf(info.minHeight, dp(80))
+            widgets.addView(v, LinearLayout.LayoutParams(-1, h).apply { topMargin = dp(10) })
+        }
+    }
+
+    /** Alegi un widget din lista celor instalate (inclusiv al Gardei). */
+    private fun pickWidget() {
+        val awm = android.appwidget.AppWidgetManager.getInstance(this)
+        val providers = awm.installedProviders.sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        if (providers.isEmpty()) return
+        val labels = providers.map { p ->
+            val app = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.provider.packageName, 0)) }.getOrNull()
+            "${p.loadLabel(packageManager)}" + (app?.let { " · $it" } ?: "")
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Adaugă widget")
+            .setItems(labels) { _, i -> bindWidget(providers[i]) }
+            .setNegativeButton("Renunță", null)
+            .show()
+    }
+
+    private var pendingWidget = -1
+
+    private fun bindWidget(p: android.appwidget.AppWidgetProviderInfo) {
+        val awm = android.appwidget.AppWidgetManager.getInstance(this)
+        val id = host.allocateAppWidgetId()
+        pendingWidget = id
+        if (awm.bindAppWidgetIdIfAllowed(id, p.profile, p.provider, null)) {
+            configureWidget(id)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, p.provider)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, p.profile), REQ_BIND)
+        }
+    }
+
+    private fun configureWidget(id: Int) {
+        val info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+        if (info?.configure != null) {
+            runCatching { host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null) }
+                .onFailure { addWidget(id) }
+        } else addWidget(id)
+    }
+
+    private fun addWidget(id: Int) {
+        setWidgetIds(widgetIds() + id)
+        pendingWidget = -1
+        buildHostedWidgets()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val id = pendingWidget
+        if (id < 0) return
+        when {
+            resultCode != RESULT_OK -> { host.deleteAppWidgetId(id); pendingWidget = -1 }
+            requestCode == REQ_BIND -> configureWidget(id)
+            requestCode == REQ_CONFIG -> addWidget(id)
+        }
+    }
+
+    companion object {
+        const val WIDGET_HOST_ID = 1024
+        const val EXTRA_ADD_WIDGET = "addWidget"
+        private const val REQ_BIND = 11
+        private const val REQ_CONFIG = 12
     }
 
     private fun launch(a: AppEntry, v: View? = null) {
