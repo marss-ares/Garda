@@ -90,7 +90,8 @@ impl VirtualMic {
             "load-module",
             "module-null-sink",
             &format!("sink_name={VSINK}"),
-            "sink_properties=device.description=AudioTransfer-Iesire-Microfon",
+            // prioritate minimă: PipeWire/Pulse să nu o aleagă niciodată ca ieșire implicită
+            "sink_properties=\"device.description=AudioTransfer-Iesire-Microfon priority.session=0 priority.driver=0\"",
             &format!("rate={SAMPLE_RATE}"),
         ])?);
         vm.modules.push(pactl(&[

@@ -16,7 +16,7 @@ Fiecare pachet începe cu 4 octeți: `'A' 'T' versiune(=1) tip`.
 
 Cum merge:
 
-- PC-ul ascultă pe portul 51515. Telefonul trimite HELLO la fiecare 500 ms din același socket. PC-ul consideră clientul deconectat după 3 s fără HELLO.
+- PC-ul ascultă pe portul 51515. Telefonul trimite HELLO la fiecare 500 ms din același socket. PC-ul consideră clientul deconectat după 10 s fără HELLO.
 - PC-ul trimite AUDIO cu sunetul lui la adresa de unde vine HELLO-ul (deci merge și dacă telefonul nu are port deschis).
 - Telefonul trimite AUDIO cu microfonul din același socket.
 - **Expeditorul** alege codecul, bitrate-ul și mărimea pachetului; **receptorul** alege buffer-ul. De aceea setările pentru sunetul PC-ului sunt în aplicația Linux, iar buffer-ul de redare e pe telefon (și invers pentru microfon).
