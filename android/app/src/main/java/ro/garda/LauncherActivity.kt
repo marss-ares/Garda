@@ -702,6 +702,8 @@ class LauncherActivity : Activity() {
 
     /** Ecranul principal estompat (blur) sub listă / setări rapide, pe Android 12+. */
     private fun blurHome(on: Boolean) {
+        // pe orice versiune: ecranul principal se estompează, ca lista de deasupra să se citească
+        home.animate().alpha(if (on) 0.2f else 1f).setDuration(180).start()
         if (android.os.Build.VERSION.SDK_INT < 31) return
         home.setRenderEffect(if (on) android.graphics.RenderEffect.createBlurEffect(28 * d, 28 * d, android.graphics.Shader.TileMode.CLAMP) else null)
     }
