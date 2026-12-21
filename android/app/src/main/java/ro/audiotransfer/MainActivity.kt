@@ -316,7 +316,7 @@ class MainActivity : Activity() {
         )
         rotChips = Rotation.modes.map { (m, _) ->
             val (l, ic) = rotUi[m]!!
-            m to chip(rr, l, ic) { Rotation.set(this, m); refresh() }
+            m to chip(rr, l, ic) { rotate(m) }
         }
         rotHint = text("", 12f, cSub).apply { setPadding(dp(4), dp(10), 0, 0) }
         rot.addView(rotHint)
@@ -586,6 +586,33 @@ class MainActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ stare
+
+    /**
+     * Rotire din aplicație. Dacă lipsește permisiunea, explicăm pașii: pe Android 13+ aplicațiile
+     * instalate din APK au permisiunea „Afișare peste alte aplicații” blocată până o deblochezi manual.
+     */
+    private fun rotate(m: Int) {
+        if (m == Rotation.AUTO || Rotation.canDraw(this)) {
+            Rotation.set(this, m)
+            refresh()
+            return
+        }
+        val steps = if (Build.VERSION.SDK_INT >= 33)
+            "Android blochează permisiunea pentru aplicațiile instalate din APK. O deblochezi o singură dată:\n\n" +
+                "1. Apasă „Info aplicație” mai jos.\n" +
+                "2. Sus în dreapta apasă ⋮ (trei puncte) › „Permite setările restricționate” și confirmă cu PIN/amprentă.\n" +
+                "3. Întoarce-te aici și apasă din nou pe rotire, apoi activează „Afișare peste alte aplicații”."
+        else "Activează „Afișare peste alte aplicații” pentru AudioTransfer, apoi apasă din nou pe rotire."
+        AlertDialog.Builder(this)
+            .setTitle("Permisiune pentru rotire")
+            .setMessage(steps)
+            .setPositiveButton("Info aplicație") { _, _ ->
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            }
+            .setNeutralButton("Permisiunea") { _, _ -> startActivity(Rotation.permissionIntent(this)) }
+            .setNegativeButton("Închide", null)
+            .show()
+    }
 
     private fun refreshRotation() {
         val ok = Rotation.canDraw(this)
