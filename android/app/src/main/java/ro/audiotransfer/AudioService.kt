@@ -26,6 +26,31 @@ class AudioService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TOGGLE_SPEAKER || intent?.action == ACTION_TOGGLE_MIC) {
+            // din widget: pornește/oprește sunetul sau microfonul (și reconectează dacă e conectat)
+            val p = getSharedPreferences("cfg", Context.MODE_PRIVATE)
+            val key = if (intent.action == ACTION_TOGGLE_SPEAKER) "speaker" else "mic"
+            val now = !p.getBoolean(key, key == "speaker")
+            if (key == "mic" && now && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                android.widget.Toast.makeText(this, "Permite microfonul în aplicație", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                p.edit().putBoolean(key, now).apply()
+            }
+            val running = Engine.current
+            val cfg = Engine.savedConfig(this)
+            if (running != null && cfg != null) {
+                startForegroundCompat(cfg)
+                Engine.start(this, cfg)
+            } else {
+                Engine.changed(this)
+                // a fost pornit ca serviciu „foreground”: trebuie să intre în foreground, apoi se poate opri
+                startForegroundCompat(cfg ?: Config("", false, false, 0, 0, 50, 40, ""))
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
         if (intent?.action == ACTION_CONNECT && Engine.current == null) {
             // pornit din widget
             val cfg = Engine.savedConfig(this)
@@ -100,6 +125,8 @@ class AudioService : Service() {
         const val CHANNEL = "stream"
         const val ACTION_STOP = "ro.audiotransfer.STOP"
         const val ACTION_CONNECT = "ro.audiotransfer.CONNECT"
+        const val ACTION_TOGGLE_SPEAKER = "ro.audiotransfer.TOGGLE_SPEAKER"
+        const val ACTION_TOGGLE_MIC = "ro.audiotransfer.TOGGLE_MIC"
     }
 }
 

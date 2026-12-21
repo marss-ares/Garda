@@ -172,6 +172,10 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         var lastSeq = -1L
         val decoders = arrayOfNulls<OpusDecoder>(3)
         var dropping = false
+        val qWin = LongArray(40)
+        var qIdx = 0
+        var qCount = 0
+        var lastDrop = 0L
         val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
         am.registerAudioDeviceCallback(deviceCallback, android.os.Handler(android.os.Looper.getMainLooper()))
         routeChanged = false
@@ -181,6 +185,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         var trackCreatedAt = 0L
         var stuckRestarts = 0
         var lastRouteCheck = 0L
+        var btOut = false
         var headMovedAt = System.currentTimeMillis()
         val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -232,7 +237,9 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         // (re)creăm AudioTrack dacă s-a schimbat formatul sau buffer-ul
                         val frameMs = fs * 1000.0 / Protocol.SAMPLE_RATE
                         auto.onPacket(System.nanoTime(), seq, frameMs)
-                        val target = if (cfg.autoBuffer) Math.round(auto.targetMs).toInt() else cfg.bufferMs
+                        // Bluetooth consumă sunetul în bucăți mari (zeci de ms odată): sub ~120 ms se rupe sunetul
+                        val autoT = Math.round(auto.targetMs).toInt().let { if (btOut) maxOf(it, 120) else it }
+                        val target = if (cfg.autoBuffer) autoT else cfg.bufferMs
                         stats.targetMs = target
                         // în modul automat capacitatea e fixă (nu adaugă întârziere, noi controlăm cât e în coadă)
                         val wantBuf = if (cfg.autoBuffer) 700 else maxOf(target * 2 + 40, 80)
@@ -245,7 +252,10 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         if (track == null || trackCh != ch || trackBuf != wantBuf) {
                             track?.release()
                             routeChanged = false
-                            track = runCatching { makeTrack(ch, wantBuf, true) }.getOrElse { makeTrack(ch, wantBuf, false) }
+                            btOut = bluetoothOutput()
+                            qCount = 0
+                            // Bluetooth nu are modul „latență mică”; cerându-l, unele telefoane redau sacadat
+                            track = runCatching { makeTrack(ch, wantBuf, !btOut) }.getOrElse { makeTrack(ch, wantBuf, false) }
                             trackCh = ch
                             trackBuf = wantBuf
                             written = 0
@@ -296,10 +306,16 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                             if (missing > 0) written += writeSilence(t, missing.toInt(), ch)
                         }
 
-                        val queued = queuedFrames(t)
-                        if (queued > targetFrames + maxOf(targetFrames, 960L)) dropping = true
-                        else if (queued <= targetFrames) dropping = false
+                        // Poziția de redare avansează în salturi (mai ales pe Bluetooth), deci „cât e în coadă”
+                        // pare uneori mult mai mare decât e. Ne uităm la minimul din ultimele ~40 de pachete
+                        // și aruncăm cel mult un pachet odată: altfel sunetul se aude tăiat („su-ne-t”).
+                        qWin[qIdx] = queuedFrames(t); qIdx = (qIdx + 1) % qWin.size; if (qCount < qWin.size) qCount++
+                        var minQ = Long.MAX_VALUE
+                        for (k in 0 until qCount) if (qWin[k] < minQ) minQ = qWin[k]
+                        dropping = qCount >= 10 && minQ > targetFrames + maxOf(targetFrames / 2, 960L) && now - lastDrop > 100
                         if (dropping) {
+                            lastDrop = now
+                            qCount = 0
                             stats.dropped++
                         } else {
                             val w = t.write(pcm, 0, samples * ch, AudioTrack.WRITE_NON_BLOCKING)
@@ -328,7 +344,9 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         stats.bufferedMs = queuedFrames(t) * 1000f / Protocol.SAMPLE_RATE
                         if (now - lastRouteCheck > 1000) {
                             lastRouteCheck = now
-                            stats.output = describe(t.routedDevice)
+                            val rd = t.routedDevice
+                            stats.output = describe(rd)
+                            if (rd != null) btOut = isBt(rd.type)
                         }
                     }
                 }
@@ -346,6 +364,18 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         val n = minOf(frames, 48000) * ch
         val w = t.write(silence, 0, n, AudioTrack.WRITE_NON_BLOCKING)
         return if (w > 0) (w / ch).toLong() else 0L
+    }
+
+    private fun isBt(type: Int) = type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == 23 /* HEARING_AID */ ||
+        type == 26 /* BLE_HEADSET */ || type == 27 /* BLE_SPEAKER */ || type == 30 /* BLE_BROADCAST */
+
+    /** Sunetul media merge acum în căști Bluetooth? (căștile cu fir au prioritate dacă sunt și ele) */
+    private fun bluetoothOutput(): Boolean {
+        val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        if (outs.any { it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET }) return false
+        return outs.any { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 || it.type == 27 }
     }
 
     private fun describe(d: android.media.AudioDeviceInfo?): String {

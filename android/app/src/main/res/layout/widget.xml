@@ -4,8 +4,9 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
+    <!-- antet: stare + PC + ping -->
     <LinearLayout
         android:id="@+id/w_head"
         android:layout_width="match_parent"
@@ -19,57 +20,120 @@
             android:layout_height="wrap_content"
             android:text="●"
             android:textColor="#8A8F98"
-            android:textSize="14sp" />
+            android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/w_title"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="AudioTransfer"
-            android:textColor="#FFFFFF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/w_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="AudioTransfer"
+                android:textColor="#ECECEC"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/w_sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Deconectat"
+                android:textColor="#A3A6AB"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/w_sub"
+            android:id="@+id/w_ping"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="Deconectat"
-            android:textColor="#B3FFFFFF"
-            android:textSize="13sp" />
+            android:text="—"
+            android:textColor="#ECECEC"
+            android:textSize="22sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- informații -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/widget_panel"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <LinearLayout style="@style/WidgetStat">
+            <TextView style="@style/WidgetStatLabel" android:text="🔊 SUNET" />
+            <TextView android:id="@+id/w_s_sound" style="@style/WidgetStatValue" android:text="—" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStat">
+            <TextView style="@style/WidgetStatLabel" android:text="⏱ BUFFER" />
+            <TextView android:id="@+id/w_s_buf" style="@style/WidgetStatValue" android:text="—" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStat">
+            <TextView style="@style/WidgetStatLabel" android:text="🎤 MIC" />
+            <TextView android:id="@+id/w_s_mic" style="@style/WidgetStatValue" android:text="—" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetStat">
+            <TextView style="@style/WidgetStatLabel" android:text="📉 PIERDERI" />
+            <TextView android:id="@+id/w_s_loss" style="@style/WidgetStatValue" android:text="—" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_out"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text=""
+        android:textColor="#A3A6AB"
+        android:textSize="12sp" />
+
+    <!-- butoane -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/w_power"
             style="@style/WidgetButton"
-            android:layout_weight="1.4"
+            android:layout_weight="2"
             android:text="⏻ Conectează" />
 
-        <TextView
-            android:id="@+id/w_kb"
-            style="@style/WidgetButton"
-            android:text="⌨" />
+        <TextView android:id="@+id/w_speaker" style="@style/WidgetButton" android:text="🔊" />
 
-        <TextView
-            android:id="@+id/w_clip_out"
-            style="@style/WidgetButton"
-            android:text="📋→PC" />
+        <TextView android:id="@+id/w_mic" style="@style/WidgetButton" android:text="🎤" />
+    </LinearLayout>
 
-        <TextView
-            android:id="@+id/w_clip_in"
-            style="@style/WidgetButton"
-            android:text="PC→📋" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/w_kb" style="@style/WidgetButton" android:text="⌨" />
+
+        <TextView android:id="@+id/w_clip_out" style="@style/WidgetButton" android:text="📋→PC" />
+
+        <TextView android:id="@+id/w_clip_in" style="@style/WidgetButton" android:text="PC→📋" />
+
+        <TextView android:id="@+id/w_rot" style="@style/WidgetButton" android:text="⟲" />
     </LinearLayout>
 </LinearLayout>

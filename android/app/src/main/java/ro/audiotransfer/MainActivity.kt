@@ -75,6 +75,8 @@ class MainActivity : Activity() {
     private val presets = listOf(Triple("⚡", "Mică", 15), Triple("⚖", "Medie", 40), Triple("📶", "Mare", 100))
     private var autoBuf = true
     private lateinit var autoChip: TextView
+    private lateinit var rotChips: List<Pair<Int, TextView>>
+    private lateinit var rotHint: TextView
 
     private var pendingConnect = false
 
@@ -281,6 +283,14 @@ class MainActivity : Activity() {
         }
 
         // ---- întârziere
+        sectionTitle(root, "ROTIRE ECRAN (TOT TELEFONUL)")
+        val rot = card(root, 6)
+        val rr = row(rot, 0)
+        val rotLabels = mapOf(Rotation.AUTO to "🔄 Auto", 0 to "⬆", 1 to "➡", 2 to "⬇ Întors", 3 to "⬅")
+        rotChips = Rotation.modes.map { (m, _) -> m to chip(rr, rotLabels[m]!!) { Rotation.set(this, m); refresh() } }
+        rotHint = text("", 12f, cSub).apply { setPadding(dp(4), dp(10), 0, 0) }
+        rot.addView(rotHint)
+
         sectionTitle(root, "ÎNTÂRZIERE")
         val lat = card(root, 6)
         val pr = row(lat, 0)
@@ -362,6 +372,7 @@ class MainActivity : Activity() {
             .putInt("micBitrate", bitrates[brBar.progress])
             .putInt("micFrame", micFrame)
             .apply()
+        StatusWidget.updateAll(applicationContext)
     }
 
     private fun refreshChips() {
@@ -543,7 +554,16 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ stare
 
+    private fun refreshRotation() {
+        val ok = Rotation.canWrite(this)
+        val cur = if (ok) Rotation.current(this) else Int.MIN_VALUE
+        rotChips.forEach { (m, v) -> setChip(v, m == cur) }
+        rotHint.text = if (ok) "Se aplică în tot telefonul. Mai rapid: în panoul de sus adaugă butonul „Ecran întors”."
+        else "Prima dată Android îți cere permisiunea „Modificare setări sistem” pentru AudioTransfer."
+    }
+
     private fun refresh() {
+        refreshRotation()
         val s = Engine.current
         tileSpeaker.setActive(speaker, if (speaker) "pe telefon" else "oprit")
         tileMic.setActive(mic, if (mic) "către PC" else "oprit")
