@@ -39,6 +39,8 @@ class StatusWidget : AppWidgetProvider() {
             for (id in ids) mgr.updateAppWidget(id, v)
         }
 
+        fun buildViews(ctx: Context): RemoteViews = build(ctx)
+
         private fun build(ctx: Context): RemoteViews {
             val v = RemoteViews(ctx.packageName, R.layout.widget)
             val p = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)

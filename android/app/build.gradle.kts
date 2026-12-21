@@ -45,9 +45,16 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     // Opus în Java pur (fără NDK)
     implementation("io.github.jaredmdobson:concentus:1.0.2")
+
+    // teste: widget-ul se încarcă la fel ca în launcher (Robolectric rulează codul Android real)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

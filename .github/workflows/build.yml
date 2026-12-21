@@ -17,6 +17,12 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Tests (widget)
+        working-directory: android
+        run: ./gradlew --no-daemon testReleaseUnitTest
+      - name: Test report
+        if: failure()
+        run: find android/app/build/test-results -name "*.xml" -exec cat {} \; | head -200
       - name: Build APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
