@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "AudioTransfer"
+rootProject.name = "Garda"
 include(":app")

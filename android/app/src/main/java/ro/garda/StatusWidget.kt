@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -28,8 +28,8 @@ class StatusWidget : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_CLIP_FROM_PC = "ro.audiotransfer.CLIP_FROM_PC"
-        const val ACTION_ROTATE = "ro.audiotransfer.ROTATE"
+        const val ACTION_CLIP_FROM_PC = "ro.garda.CLIP_FROM_PC"
+        const val ACTION_ROTATE = "ro.garda.ROTATE"
 
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
@@ -96,13 +96,13 @@ class StatusWidget : AppWidgetProvider() {
 
             val power = when {
                 s != null -> PendingIntent.getService(ctx, 12, Intent(ctx, AudioService::class.java).setAction(AudioService.ACTION_STOP), flags)
-                Engine.savedConfig(ctx) == null -> PendingIntent.getActivity(ctx, 10, Intent(ctx, MainActivity::class.java), flags)
+                Engine.savedConfig(ctx) == null -> PendingIntent.getActivity(ctx, 10, Intent(ctx, TandemActivity::class.java), flags)
                 else -> service(11, AudioService.ACTION_CONNECT)
             }
             v.setOnClickPendingIntent(R.id.w_power, power)
             v.setOnClickPendingIntent(R.id.w_speaker, service(17, AudioService.ACTION_TOGGLE_SPEAKER))
             v.setOnClickPendingIntent(R.id.w_mic, service(18, AudioService.ACTION_TOGGLE_MIC))
-            v.setOnClickPendingIntent(R.id.w_head, PendingIntent.getActivity(ctx, 13, Intent(ctx, MainActivity::class.java), flags))
+            v.setOnClickPendingIntent(R.id.w_head, PendingIntent.getActivity(ctx, 13, Intent(ctx, TandemActivity::class.java), flags))
             v.setOnClickPendingIntent(
                 R.id.w_kb,
                 PendingIntent.getActivity(ctx, 14, Intent(ctx, KeyboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)

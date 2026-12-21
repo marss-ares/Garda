@@ -9,8 +9,8 @@ use std::process::Command;
 
 use crate::protocol::SAMPLE_RATE;
 
-pub const VSINK: &str = "audiotransfer_sink";
-pub const VSOURCE: &str = "audiotransfer_mic";
+pub const VSINK: &str = "garda_sink";
+pub const VSOURCE: &str = "garda_mic";
 
 fn spec(channels: u8) -> Spec {
     Spec { format: Format::S16le, channels, rate: SAMPLE_RATE }
@@ -32,7 +32,7 @@ pub fn open_capture(channels: u8, frame_samples: usize) -> Result<Simple> {
     };
     Simple::new(
         None,
-        "AudioTransfer",
+        "Garda",
         Direction::Record,
         Some("@DEFAULT_MONITOR@"),
         "Sunet PC -> telefon",
@@ -56,7 +56,7 @@ pub fn open_playback(channels: u8, buffer_ms: u32, frame_samples: usize, device:
     };
     Simple::new(
         None,
-        "AudioTransfer",
+        "Garda",
         Direction::Playback,
         device,
         "Microfon telefon",
@@ -91,7 +91,7 @@ impl VirtualMic {
             "module-null-sink",
             &format!("sink_name={VSINK}"),
             // prioritate minimă: PipeWire/Pulse să nu o aleagă niciodată ca ieșire implicită
-            "sink_properties=\"device.description=AudioTransfer-Iesire-Microfon priority.session=0 priority.driver=0\"",
+            "sink_properties=\"device.description=Garda-Iesire-Microfon priority.session=0 priority.driver=0\"",
             &format!("rate={SAMPLE_RATE}"),
         ])?);
         vm.modules.push(pactl(&[
@@ -99,7 +99,7 @@ impl VirtualMic {
             "module-remap-source",
             &format!("master={VSINK}.monitor"),
             &format!("source_name={VSOURCE}"),
-            "source_properties=device.description=AudioTransfer-Microfon-Telefon",
+            "source_properties=device.description=Garda-Microfon-Telefon",
         ])?);
         Ok(vm)
     }

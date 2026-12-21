@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -32,7 +32,7 @@ class AudioService : Service() {
             val key = if (intent.action == ACTION_TOGGLE_SPEAKER) "speaker" else "mic"
             val now = !p.getBoolean(key, key == "speaker")
             if (key == "mic" && now && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                startActivity(Intent(this, TandemActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 android.widget.Toast.makeText(this, "Permite microfonul în aplicație", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 p.edit().putBoolean(key, now).apply()
@@ -71,9 +71,9 @@ class AudioService : Service() {
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
         else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        if (wifiLock == null) wifiLock = wm.createWifiLock(mode, "AudioTransfer:wifi").apply { acquire() }
+        if (wifiLock == null) wifiLock = wm.createWifiLock(mode, "Garda:wifi").apply { acquire() }
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (wakeLock == null) wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudioTransfer:cpu").apply { acquire() }
+        if (wakeLock == null) wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Garda:cpu").apply { acquire() }
         // widget-ul arată ping-ul: îl actualizăm din când în când
         handler.removeCallbacks(widgetTick)
         handler.postDelayed(widgetTick, 2000)
@@ -83,14 +83,14 @@ class AudioService : Service() {
     private fun startForegroundCompat(cfg: Config) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Transmisie audio", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, TandemActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(
             this, 1, Intent(this, AudioService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         val what = listOfNotNull(if (cfg.speaker) "sunet PC" else null, if (cfg.mic) "microfon" else null).joinToString(" + ")
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_headset)
-            .setContentTitle("AudioTransfer conectat la ${cfg.host}")
+            .setContentTitle("Garda conectat la ${cfg.host}")
             .setContentText(what)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Oprește", stop).build())
@@ -123,10 +123,10 @@ class AudioService : Service() {
 
     companion object {
         const val CHANNEL = "stream"
-        const val ACTION_STOP = "ro.audiotransfer.STOP"
-        const val ACTION_CONNECT = "ro.audiotransfer.CONNECT"
-        const val ACTION_TOGGLE_SPEAKER = "ro.audiotransfer.TOGGLE_SPEAKER"
-        const val ACTION_TOGGLE_MIC = "ro.audiotransfer.TOGGLE_MIC"
+        const val ACTION_STOP = "ro.garda.STOP"
+        const val ACTION_CONNECT = "ro.garda.CONNECT"
+        const val ACTION_TOGGLE_SPEAKER = "ro.garda.TOGGLE_SPEAKER"
+        const val ACTION_TOGGLE_MIC = "ro.garda.TOGGLE_MIC"
     }
 }
 

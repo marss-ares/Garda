@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "ro.audiotransfer"
+    namespace = "ro.garda"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ro.audiotransfer"
+        applicationId = "ro.garda"
         minSdk = 26
         targetSdk = 35
         // Fiecare build din GitHub Actions primește un număr mai mare -> se instalează ca update

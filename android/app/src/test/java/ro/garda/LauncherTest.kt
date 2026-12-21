@@ -1,0 +1,32 @@
+package ro.garda
+
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Launcher-ul, setările și Tandem pornesc fără erori. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LauncherTest {
+    @Test
+    fun launcherStarts() {
+        val a = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
+        assertNotNull(a.window.decorView)
+        // modul Tandem pornit: iconița de jos se construiește și ea
+        a.getSharedPreferences("launcher", 0).edit().putBoolean("tandem", true).commit()
+        Robolectric.buildActivity(LauncherActivity::class.java).setup()
+    }
+
+    @Test
+    fun settingsStart() {
+        Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup()
+    }
+
+    @Test
+    fun tandemStarts() {
+        Robolectric.buildActivity(TandemActivity::class.java).setup()
+    }
+}

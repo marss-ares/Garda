@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.Manifest
 import android.app.Activity
@@ -29,7 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /** Ecranul principal. Interfața e construită din cod ca să fie totul într-un singur loc. */
-class MainActivity : Activity() {
+class TandemActivity : Activity() {
     // ---- culori
     private val th by lazy { Themes.current(this) }
     private val cBg get() = th.bg
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
 
     /** Tile pătrățos: iconiță + titlu + subtitlu. */
     inner class Tile(parent: LinearLayout, icon: Int, title: String, private val sub: String, onClick: () -> Unit) {
-        val view = LinearLayout(this@MainActivity).apply {
+        val view = LinearLayout(this@TandemActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
             setOnClickListener { onClick() }
@@ -253,7 +253,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(20), dp(16), dp(32))
         }
 
-        root.addView(text("AudioTransfer", 26f, cText, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
+        root.addView(text("Tandem", 26f, cText, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
 
         // ---- cardul de stare
         val hero = card(root, 8)
@@ -552,7 +552,7 @@ class MainActivity : Activity() {
                 found.forEach { (a, n) -> pcName(a, n) }
                 when {
                     found.isEmpty() -> Toast.makeText(
-                        this, "N-am găsit niciun PC. Pornește AudioTransfer pe PC și verifică să fiți pe același Wi-Fi.",
+                        this, "N-am găsit niciun PC. Pornește Garda pe PC și verifică să fiți pe același Wi-Fi.",
                         Toast.LENGTH_LONG
                     ).show()
                     found.size == 1 -> { ip.setText(found[0].first); toast("Găsit: ${found[0].second}") }
@@ -606,7 +606,7 @@ class MainActivity : Activity() {
                 "1. Apasă „Info aplicație” mai jos.\n" +
                 "2. Sus în dreapta apasă ⋮ (trei puncte) › „Permite setările restricționate” și confirmă cu PIN/amprentă.\n" +
                 "3. Întoarce-te aici și apasă din nou pe rotire, apoi activează „Afișare peste alte aplicații”."
-        else "Activează „Afișare peste alte aplicații” pentru AudioTransfer, apoi apasă din nou pe rotire."
+        else "Activează „Afișare peste alte aplicații” pentru Garda, apoi apasă din nou pe rotire."
         AlertDialog.Builder(this)
             .setTitle("Permisiune pentru rotire")
             .setMessage(steps)
@@ -624,7 +624,7 @@ class MainActivity : Activity() {
         rotChips.forEach { (m, v) -> setChip(v, m == cur) }
         val name = when (cur) { Rotation.AUTO -> "rotire automată"; 0 -> "vertical"; 1 -> "orizontal (90°)"; 2 -> "întors (180°)"; 3 -> "orizontal (270°)"; else -> "rotire automată" }
         rotHint.text = if (ok) "Acum: $name. Se aplică în tot telefonul; în panoul de sus poți adăuga butonul „Ecran întors”."
-        else "Prima dată Android îți cere permisiunea „Afișare peste alte aplicații” pentru AudioTransfer."
+        else "Prima dată Android îți cere permisiunea „Afișare peste alte aplicații” pentru Garda."
     }
 
     private fun refreshWidgetPreview() {
@@ -637,7 +637,7 @@ class MainActivity : Activity() {
             val host = android.widget.FrameLayout(this)
             val v = StatusWidget.buildViews(this).apply(this, host)
             widgetBox.addView(v, LinearLayout.LayoutParams(-1, dp(230)))
-            widgetBox.addView(text("Așa arată widget-ul. Îl adaugi ținând apăsat pe ecranul telefonului › Widget-uri › AudioTransfer.", 12f, cSub)
+            widgetBox.addView(text("Așa arată widget-ul. Îl adaugi ținând apăsat pe ecranul telefonului › Widget-uri › Garda.", 12f, cSub)
                 .apply { setPadding(dp(4), dp(10), 0, 0) })
         } catch (e: Throwable) {
             widgetBox.addView(text("Eroare la încărcarea widget-ului:\n${e.javaClass.simpleName}: ${e.message}\n${e.cause?.message ?: ""}", 12f, cRed)
@@ -688,7 +688,7 @@ class MainActivity : Activity() {
             noAnswer -> {
                 dot.setTextColor(cAmber)
                 stTitle.text = if (st.searching) "Caut PC-ul…" else "PC-ul nu răspunde"
-                stSub.text = "Pornește AudioTransfer pe PC · același Wi-Fi"
+                stSub.text = "Pornește Garda pe PC · același Wi-Fi"
             }
             else -> {
                 dot.setTextColor(cGreen)

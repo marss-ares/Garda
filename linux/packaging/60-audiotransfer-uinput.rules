@@ -1,2 +1,0 @@
-# AudioTransfer: utilizatorul logat poate crea tastatura virtuală (telefonul ca tastatură)
-KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

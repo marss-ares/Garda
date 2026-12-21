@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.app.PendingIntent
 import android.content.Context
@@ -42,7 +42,7 @@ object Rotation {
             return true
         }
         if (!canDraw(ctx)) {
-            Toast.makeText(ctx, "Permite „Afișare peste alte aplicații” pentru AudioTransfer, apoi apasă din nou", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Permite „Afișare peste alte aplicații” pentru Garda, apoi apasă din nou", Toast.LENGTH_LONG).show()
             ctx.startActivity(permissionIntent(ctx))
             return false
         }
@@ -105,7 +105,7 @@ class RotationService : android.app.Service() {
         val n = android.app.Notification.Builder(this, "rotation")
             .setSmallIcon(R.drawable.lc_rotate_cw)
             .setContentTitle("Ecran: ${Rotation.label(mode)}")
-            .setContentText("Rotire impusă de AudioTransfer")
+            .setContentText("Rotire impusă de Garda")
             .addAction(android.app.Notification.Action.Builder(null, "Rotire automată", auto).build())
             .setOngoing(true)
             .build()
@@ -125,7 +125,7 @@ class RotationService : android.app.Service() {
     }
 
     companion object {
-        const val ACTION_AUTO = "ro.audiotransfer.ROTATION_AUTO"
+        const val ACTION_AUTO = "ro.garda.ROTATION_AUTO"
         @Volatile var running = false
     }
 }

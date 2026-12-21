@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.app.Activity
 import android.content.ClipboardManager
@@ -179,7 +179,7 @@ class KeyboardActivity : Activity() {
             val c = ctl
             status.text = when {
                 c == null -> "Nu ești conectat la PC. Conectează-te din ecranul principal sau din widget."
-                !c.connected -> "Mă conectez la ${Engine.pcLabel(this@KeyboardActivity)}… (verifică dacă AudioTransfer rulează pe PC)"
+                !c.connected -> "Mă conectez la ${Engine.pcLabel(this@KeyboardActivity)}… (verifică dacă Garda rulează pe PC)"
                 wordMode -> "Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · cuvântul subliniat pleacă după ce îl alegi"
                 else -> "Scrii pe ${Engine.pcLabel(this@KeyboardActivity)} · literă cu literă"
             }

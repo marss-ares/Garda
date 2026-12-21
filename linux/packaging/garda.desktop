@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=AudioTransfer
+Name=Garda
 GenericName=Sunet, tastatură și clipboard cu telefonul
 Comment=Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură
-Exec=audiotransfer
-Icon=audiotransfer
+Exec=garda
+Icon=garda
 Terminal=false
 Categories=AudioVideo;Audio;Utility;
 Keywords=audio;phone;android;microphone;keyboard;clipboard;

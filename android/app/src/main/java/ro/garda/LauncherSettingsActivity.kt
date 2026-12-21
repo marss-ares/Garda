@@ -1,0 +1,143 @@
+package ro.garda
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+
+/** Setările launcher-ului: ecran principal, Tandem, favorite, aspect. */
+class LauncherSettingsActivity : Activity() {
+    private val th by lazy { Themes.current(this) }
+    private val lp by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
+    private val d by lazy { resources.displayMetrics.density }
+    private fun dp(v: Int) = (v * d).toInt()
+    private lateinit var root: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Themes.applyBars(this, th)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        build()
+    }
+
+    private fun round(c: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(c); cornerRadius = 6 * d; stroke?.let { setStroke(dp(1), it) }
+    }
+
+    private fun clickable(c: Int, stroke: Int? = null) =
+        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(c, stroke), round(Color.WHITE))
+
+    private fun text(s: String, size: Float, color: Int = th.text, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun section(title: String, icon: Int): LinearLayout {
+        root.addView(text(title.uppercase(), 12f, th.sub, true).apply {
+            setPadding(dp(4), dp(20), 0, dp(6)); letterSpacing = 0.06f
+            setCompoundDrawablesRelative(resources.getDrawable(icon, theme).mutate().apply { setTint(th.sub); setBounds(0, 0, dp(14), dp(14)) }, null, null, null)
+            compoundDrawablePadding = dp(8)
+        })
+        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(th.card); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        root.addView(c, LinearLayout.LayoutParams(-1, -2))
+        return c
+    }
+
+    private fun action(parent: LinearLayout, label: String, icon: Int, onClick: () -> Unit) {
+        parent.addView(text(label, 15f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = clickable(th.tile)
+            setCompoundDrawablesRelative(resources.getDrawable(icon, theme).mutate().apply { setTint(th.text); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+            compoundDrawablePadding = dp(12)
+            setOnClickListener { onClick() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+    }
+
+    private fun switch(parent: LinearLayout, label: String, key: String, def: Boolean, onChange: (Boolean) -> Unit = {}) {
+        parent.addView(Switch(this).apply {
+            text = label; textSize = 15f; setTextColor(th.text)
+            isChecked = lp.getBoolean(key, def)
+            thumbTintList = ColorStateList.valueOf(th.accent)
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, on -> lp.edit().putBoolean(key, on).apply(); onChange(on) }
+        })
+    }
+
+    private fun chips(parent: LinearLayout, items: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        items.forEachIndexed { i, (label, on) ->
+            row.addView(text(label, 13f, if (on) th.text else th.sub).apply {
+                gravity = Gravity.CENTER; isSingleLine = true
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                background = clickable(if (on) th.accentBg else th.tile, if (on) th.accent else null)
+                setOnClickListener { onPick(i) }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+        }
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+    }
+
+    private fun build() {
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
+        root.addView(text("Setări", 26f, th.text, true))
+
+        val home = section("Ecran principal", R.drawable.lc_smartphone)
+        home.addView(text("Ca Garda să fie ecranul tău principal, alege-o ca aplicație „Ecran de pornire”.", 13f, th.sub))
+        action(home, "Setează Garda ca ecran principal", R.drawable.lc_check) {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        }
+
+        val tandem = section("Tandem · legătura cu PC-ul", R.drawable.lc_monitor)
+        tandem.addView(text("Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură, clipboard și rotirea ecranului.", 13f, th.sub))
+        switch(tandem, "Mod Tandem (iconița apare jos pe ecranul principal)", "tandem", false) { build() }
+        if (lp.getBoolean("tandem", false)) {
+            action(tandem, "Deschide Tandem", R.drawable.lc_monitor_up) { startActivity(Intent(this, TandemActivity::class.java)) }
+        }
+
+        val favs = section("Favorite", R.drawable.lc_history)
+        favs.addView(text("Adaugi o aplicație ținând apăsat pe ea în listă (bara de litere sau căutarea).", 13f, th.sub))
+        for (a in AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this)) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+            r.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
+            r.addView(text(a.label, 15f).apply { isSingleLine = true }, LinearLayout.LayoutParams(0, -2, 1f))
+            fun btn(icon: Int, f: () -> Unit) = r.addView(ImageView(this).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(th.sub)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setOnClickListener { f(); build() }
+            }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(6) })
+            btn(R.drawable.lc_arrow_up) { AppRepo.moveFavorite(this, a, -1) }
+            btn(R.drawable.lc_arrow_down) { AppRepo.moveFavorite(this, a, +1) }
+            btn(R.drawable.lc_x) { AppRepo.toggleFavorite(this, a) }
+            favs.addView(r)
+        }
+
+        val look = section("Aspect", R.drawable.lc_palette)
+        switch(look, "Iconițe lângă nume", "showIcons", true)
+        look.addView(text("Mărimea textului", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        val sizes = listOf("Mic" to 20, "Mediu" to 26, "Mare" to 32)
+        val cur = lp.getInt("favSize", 26)
+        chips(look, sizes.map { it.first to (it.second == cur) }) { lp.edit().putInt("favSize", sizes[it].second).apply(); build() }
+        look.addView(text("Temă (panouri, liste, Tandem)", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        val ti = Themes.index(this)
+        chips(look, Themes.all.mapIndexed { i, p -> p.name to (i == ti) }) { Themes.set(this, it); recreate() }
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(th.bg)
+            addView(root, ViewGroup.LayoutParams(-1, -2))
+        })
+    }
+}

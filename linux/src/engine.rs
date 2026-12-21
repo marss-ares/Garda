@@ -377,7 +377,7 @@ fn mic_loop(s: Arc<Shared>, rx: Receiver<Vec<u8>>) {
                 match VirtualMic::create() {
                     Ok(v) => {
                         vmic = Some(v);
-                        set_status(&s, |st| st.virtual_mic = "„AudioTransfer-Microfon-Telefon” e disponibil în aplicații".into());
+                        set_status(&s, |st| st.virtual_mic = "„Garda-Microfon-Telefon” e disponibil în aplicații".into());
                     }
                     Err(e) => {
                         s.log(format!("Nu pot crea microfonul virtual: {e}"));

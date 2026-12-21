@@ -51,7 +51,7 @@ fn autostart_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
-    Some(base.join("autostart").join("audiotransfer.desktop"))
+    Some(base.join("autostart").join("garda.desktop"))
 }
 
 fn set_autostart(on: bool) -> std::io::Result<()> {
@@ -65,7 +65,7 @@ fn set_autostart_exe(on: bool, exe: std::path::PathBuf) -> std::io::Result<()> {
         std::fs::write(
             &p,
             format!(
-                "[Desktop Entry]\nType=Application\nName=AudioTransfer\nComment=Sunet intre PC si telefon\nExec=\"{}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+                "[Desktop Entry]\nType=Application\nName=Garda\nComment=Sunet intre PC si telefon\nExec=\"{}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
                 exe.display()
             ),
         )
@@ -123,7 +123,7 @@ fn theme_file() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
-    Some(base.join("audiotransfer/theme"))
+    Some(base.join("garda/theme"))
 }
 
 fn load_theme() {
@@ -266,7 +266,7 @@ impl App {
         match Engine::start() {
             Ok(e) => App::with(Some(e), None),
             Err(e) => App::with(None, Some(format!(
-                "Nu pot porni serverul pe portul {PORT}: {e}\nPoate AudioTransfer rulează deja (verifică iconițele / procesele)."
+                "Nu pot porni serverul pe portul {PORT}: {e}\nPoate Garda rulează deja (verifică iconițele / procesele)."
             ))),
         }
     }
@@ -324,7 +324,7 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         let n = self.engine.as_ref().map(|e| e.shared.clients.lock().unwrap().len()).unwrap_or(0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("AudioTransfer").size(24.0).strong().color(t().text));
+            ui.label(egui::RichText::new("Garda").size(24.0).strong().color(t().text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (dot, txt) = if self.error.is_some() {
                     (egui::Color32::RED, "eroare".to_string())
@@ -387,7 +387,7 @@ impl App {
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    title(ui, "\u{E0B2} Instalează AudioTransfer pe acest PC");
+                    title(ui, "\u{E0B2} Instalează Garda pe acest PC");
                     ui.label("Acum rulezi varianta portabilă. Instalat, apare în meniul de aplicații și nu mai trebuie pornit din Descărcări.");
                     ui.add_space(4.0);
                     if primary(ui, "\u{E0B2} Instalează (fără parolă)") {
@@ -425,7 +425,7 @@ impl App {
             }
             match self.sink.as_deref() {
                 Some(audio::VSINK) => {
-                    ui.colored_label(AMBER, "\u{E193} Ieșirea audio a PC-ului e „AudioTransfer-Iesire-Microfon”. Alege boxele sau căștile reale în setările de sunet.");
+                    ui.colored_label(AMBER, "\u{E193} Ieșirea audio a PC-ului e „Garda-Iesire-Microfon”. Alege boxele sau căștile reale în setările de sunet.");
                 }
                 None => {
                     ui.colored_label(AMBER, "\u{E193} Nu găsesc nicio ieșire audio.");
@@ -616,7 +616,7 @@ impl App {
                 }
                 ui.end_row();
                 ui.label("Microfon virtual");
-                ui.checkbox(&mut ms.virtual_mic, "„AudioTransfer-Microfon-Telefon”");
+                ui.checkbox(&mut ms.virtual_mic, "„Garda-Microfon-Telefon”");
                 ui.end_row();
                 ui.label("");
                 sub(ui, status.virtual_mic.clone());
@@ -629,7 +629,7 @@ impl App {
                 ui.end_row();
             });
             ui.add_space(6.0);
-            sub(ui, "În Discord, OBS, Zoom etc. alege microfonul „AudioTransfer-Microfon-Telefon”.");
+            sub(ui, "În Discord, OBS, Zoom etc. alege microfonul „Garda-Microfon-Telefon”.");
         });
         *s.mic.lock().unwrap() = ms;
     }
@@ -715,7 +715,7 @@ impl App {
 fn main() -> eframe::Result {
     if std::env::args().any(|a| a == "--headless") {
         let mut e = Engine::start().expect("nu pot porni serverul");
-        eprintln!("AudioTransfer rulează fără interfață. IP: {}  port {PORT}. Ctrl+C pentru oprire.", local_ip());
+        eprintln!("Garda rulează fără interfață. IP: {}  port {PORT}. Ctrl+C pentru oprire.", local_ip());
         let (tx, rx) = std::sync::mpsc::channel();
         ctrlc::set_handler(move || {
             let _ = tx.send(());
@@ -729,11 +729,11 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([760.0, 720.0])
             .with_min_inner_size([560.0, 480.0])
-            .with_title("AudioTransfer"),
+            .with_title("Garda"),
         ..Default::default()
     };
     eframe::run_native(
-        "AudioTransfer",
+        "Garda",
         opts,
         Box::new(|cc| {
             load_theme();

@@ -409,21 +409,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "audiotransfer"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "arboard",
- "ctrlc",
- "eframe",
- "evdev",
- "libpulse-binding",
- "libpulse-simple-binding",
- "opus",
- "png",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1275,6 +1260,21 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "garda"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "ctrlc",
+ "eframe",
+ "evdev",
+ "libpulse-binding",
+ "libpulse-simple-binding",
+ "opus",
+ "png",
 ]
 
 [[package]]

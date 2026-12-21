@@ -1,9 +1,9 @@
 //! Instalarea „adevărată” pentru utilizatorul curent (fără parolă):
-//! ~/.local/bin/audiotransfer + intrare în meniul de aplicații + iconiță.
+//! ~/.local/bin/garda + intrare în meniul de aplicații + iconiță.
 
 use std::path::PathBuf;
 
-const ICON: &str = include_str!("../packaging/audiotransfer.svg");
+const ICON: &str = include_str!("../packaging/garda.svg");
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
@@ -14,11 +14,11 @@ fn data_dir() -> Option<PathBuf> {
 }
 
 pub fn target_bin() -> Option<PathBuf> {
-    home().map(|h| h.join(".local/bin/audiotransfer"))
+    home().map(|h| h.join(".local/bin/garda"))
 }
 
 fn desktop_file() -> Option<PathBuf> {
-    data_dir().map(|d| d.join("applications/audiotransfer.desktop"))
+    data_dir().map(|d| d.join("applications/garda.desktop"))
 }
 
 /// Rulează din pachetul de sistem (rpm) sau din instalarea pentru utilizator?
@@ -44,7 +44,7 @@ pub fn install() -> std::io::Result<PathBuf> {
         std::fs::rename(&tmp, &bin)?;
     }
     if let Some(d) = data_dir() {
-        let icon = d.join("icons/hicolor/scalable/apps/audiotransfer.svg");
+        let icon = d.join("icons/hicolor/scalable/apps/garda.svg");
         std::fs::create_dir_all(icon.parent().unwrap())?;
         std::fs::write(icon, ICON)?;
     }
@@ -53,9 +53,9 @@ pub fn install() -> std::io::Result<PathBuf> {
         std::fs::write(
             &df,
             format!(
-                "[Desktop Entry]\nType=Application\nName=AudioTransfer\nGenericName=Sunet, tastatură și clipboard cu telefonul\n\
+                "[Desktop Entry]\nType=Application\nName=Garda\nGenericName=Sunet, tastatură și clipboard cu telefonul\n\
                  Comment=Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură\n\
-                 Exec=\"{}\"\nIcon=audiotransfer\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\n",
+                 Exec=\"{}\"\nIcon=garda\nTerminal=false\nCategories=AudioVideo;Audio;Utility;\n",
                 bin.display()
             ),
         )?;
@@ -65,7 +65,7 @@ pub fn install() -> std::io::Result<PathBuf> {
 }
 
 pub fn uninstall() -> std::io::Result<()> {
-    for p in [target_bin(), desktop_file(), data_dir().map(|d| d.join("icons/hicolor/scalable/apps/audiotransfer.svg"))]
+    for p in [target_bin(), desktop_file(), data_dir().map(|d| d.join("icons/hicolor/scalable/apps/garda.svg"))]
         .into_iter()
         .flatten()
     {

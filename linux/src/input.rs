@@ -350,7 +350,7 @@ fn make_uinput() -> std::io::Result<VirtualDevice> {
     for k in 1..=255u16 {
         keys.insert(KeyCode(k));
     }
-    let dev = VirtualDevice::builder()?.name("AudioTransfer Tastatura Telefon").with_keys(&keys)?.build()?;
+    let dev = VirtualDevice::builder()?.name("Garda Tastatura Telefon").with_keys(&keys)?.build()?;
     // desktop-ul are nevoie de un moment ca să "vadă" tastatura nouă
     thread::sleep(Duration::from_millis(300));
     Ok(dev)
@@ -421,8 +421,8 @@ fn type_unicode(dev: &mut VirtualDevice, helper: Option<&str>, s: &str, clip: &C
 pub fn enable_uinput_access() -> std::io::Result<bool> {
     let script = r#"set -e
 modprobe uinput || true
-echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' > /etc/udev/rules.d/60-audiotransfer-uinput.rules
-echo uinput > /etc/modules-load.d/audiotransfer-uinput.conf
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' > /etc/udev/rules.d/60-garda-uinput.rules
+echo uinput > /etc/modules-load.d/garda-uinput.conf
 udevadm control --reload-rules
 udevadm trigger --name-match=uinput || udevadm trigger
 "#;

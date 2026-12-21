@@ -33,7 +33,7 @@ jobs:
           grep -qi "5d06e8fb72cc1e48c1cd44e733022809cf62e2ae7626371c9c5117277e3ce0e2" sig.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AudioTransfer-android
+          name: Garda-android
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
@@ -58,11 +58,11 @@ jobs:
           ls -la target/generate-rpm
       - uses: actions/upload-artifact@v4
         with:
-          name: AudioTransfer-linux-x86_64
-          path: linux/target/release/audiotransfer
+          name: Garda-linux-x86_64
+          path: linux/target/release/garda
       - uses: actions/upload-artifact@v4
         with:
-          name: AudioTransfer-fedora-rpm
+          name: Garda-fedora-rpm
           path: linux/target/generate-rpm/*.rpm
           if-no-files-found: error
 
@@ -82,21 +82,21 @@ jobs:
         run: |
           V=v0.1.${GITHUB_RUN_NUMBER}
           mkdir out
-          cp dist/AudioTransfer-android/*.apk out/AudioTransfer-${V}.apk
-          cp dist/AudioTransfer-linux-x86_64/audiotransfer out/audiotransfer-${V}-linux-x86_64
-          chmod +x out/audiotransfer-*
-          cp dist/AudioTransfer-fedora-rpm/*.rpm out/
+          cp dist/Garda-android/*.apk out/Garda-${V}.apk
+          cp dist/Garda-linux-x86_64/garda out/garda-${V}-linux-x86_64
+          chmod +x out/garda-*
+          cp dist/Garda-fedora-rpm/*.rpm out/
           ls -la out
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
-          name: AudioTransfer v0.1.${{ github.run_number }}
+          name: Garda v0.1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: out/*
           generate_release_notes: true
           body: |
-            **Android:** instalează `AudioTransfer-v0.1.${{ github.run_number }}.apk` (Android 8+). Versiunile noi se instalează peste cea veche.
-            **Linux (x86_64):** descarcă `audiotransfer-v0.1.${{ github.run_number }}-linux-x86_64`, apoi `chmod +x` și rulează-l.
+            **Android:** instalează `Garda-v0.1.${{ github.run_number }}.apk` (Android 8+). Versiunile noi se instalează peste cea veche.
+            **Linux (x86_64):** descarcă `garda-v0.1.${{ github.run_number }}-linux-x86_64`, apoi `chmod +x` și rulează-l.
             Ai nevoie de `pulseaudio-utils`, `libopus0` și `libxkbcommon-x11-0`. Detalii în README.
-            **Fedora:** descarcă fișierul `.rpm` și rulează `sudo dnf install ./audiotransfer-*.rpm`. Apare în meniu ca „AudioTransfer”.
+            **Fedora:** descarcă fișierul `.rpm` și rulează `sudo dnf install ./garda-*.rpm`. Apare în meniu ca „Garda”.

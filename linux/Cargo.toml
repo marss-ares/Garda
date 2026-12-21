@@ -1,5 +1,5 @@
 [package]
-name = "audiotransfer"
+name = "garda"
 version = "0.1.0"
 edition = "2024"
 
@@ -20,11 +20,11 @@ license = "Proprietary"
 # dependențele le scriem noi (cele detectate automat în CI ar fi numele de pe Ubuntu)
 auto-req = "no"
 assets = [
-    { source = "target/release/audiotransfer", dest = "/usr/bin/audiotransfer", mode = "755" },
-    { source = "packaging/audiotransfer.desktop", dest = "/usr/share/applications/audiotransfer.desktop", mode = "644" },
-    { source = "packaging/audiotransfer.svg", dest = "/usr/share/icons/hicolor/scalable/apps/audiotransfer.svg", mode = "644" },
-    { source = "packaging/60-audiotransfer-uinput.rules", dest = "/usr/lib/udev/rules.d/60-audiotransfer-uinput.rules", mode = "644" },
-    { source = "packaging/audiotransfer-uinput.conf", dest = "/usr/lib/modules-load.d/audiotransfer-uinput.conf", mode = "644" },
+    { source = "target/release/garda", dest = "/usr/bin/garda", mode = "755" },
+    { source = "packaging/garda.desktop", dest = "/usr/share/applications/garda.desktop", mode = "644" },
+    { source = "packaging/garda.svg", dest = "/usr/share/icons/hicolor/scalable/apps/garda.svg", mode = "644" },
+    { source = "packaging/60-garda-uinput.rules", dest = "/usr/lib/udev/rules.d/60-garda-uinput.rules", mode = "644" },
+    { source = "packaging/garda-uinput.conf", dest = "/usr/lib/modules-load.d/garda-uinput.conf", mode = "644" },
 ]
 post_install_script = "modprobe uinput 2>/dev/null || true; udevadm control --reload-rules 2>/dev/null || true; udevadm trigger --name-match=uinput 2>/dev/null || true"
 

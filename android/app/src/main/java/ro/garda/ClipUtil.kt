@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,7 +56,7 @@ object ClipUtil {
     }
 
     /**
-     * Imagine primită de la PC: o salvăm în Galerie (Pictures/AudioTransfer) și o punem în clipboard,
+     * Imagine primită de la PC: o salvăm în Galerie (Pictures/Garda) și o punem în clipboard,
      * ca să o poți lipi direct în orice aplicație. Întoarce mesajul pentru utilizator.
      */
     fun receiveImage(ctx: Context, mime: String, data: ByteArray): String {
@@ -67,7 +67,7 @@ object ClipUtil {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, mime)
             if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AudioTransfer")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Garda")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
@@ -79,6 +79,6 @@ object ClipUtil {
         }
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newUri(cr, "Imagine de la PC", uri))
-        return "Imagine de la PC în clipboard (salvată și în Galerie › AudioTransfer)"
+        return "Imagine de la PC în clipboard (salvată și în Galerie › Garda)"
     }
 }

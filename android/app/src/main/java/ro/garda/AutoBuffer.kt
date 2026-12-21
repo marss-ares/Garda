@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 /**
  * Calculează automat buffer-ul minim fără sacadări.

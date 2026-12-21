@@ -1,4 +1,4 @@
-//! Protocolul UDP AudioTransfer. Vezi PROTOCOL.md din rădăcina repo-ului.
+//! Protocolul UDP Garda. Vezi PROTOCOL.md din rădăcina repo-ului.
 //! Trebuie să fie identic cu `Protocol.kt` din aplicația Android.
 
 pub const PORT: u16 = 51515;

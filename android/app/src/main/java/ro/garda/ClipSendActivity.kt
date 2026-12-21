@@ -1,4 +1,4 @@
-package ro.audiotransfer
+package ro.garda
 
 import android.app.Activity
 import android.content.ClipboardManager
