@@ -12,3 +12,29 @@ evdev = "0.13.2"
 libpulse-binding = "2.30.1"
 libpulse-simple-binding = "2.29.0"
 opus = "0.4.0"
+
+[package.metadata.generate-rpm]
+summary = "Sunet, microfon, tastatura si clipboard intre PC-ul Linux si telefonul Android"
+license = "Proprietary"
+# dependențele le scriem noi (cele detectate automat în CI ar fi numele de pe Ubuntu)
+auto-req = "no"
+assets = [
+    { source = "target/release/audiotransfer", dest = "/usr/bin/audiotransfer", mode = "755" },
+    { source = "packaging/audiotransfer.desktop", dest = "/usr/share/applications/audiotransfer.desktop", mode = "644" },
+    { source = "packaging/audiotransfer.svg", dest = "/usr/share/icons/hicolor/scalable/apps/audiotransfer.svg", mode = "644" },
+    { source = "packaging/60-audiotransfer-uinput.rules", dest = "/usr/lib/udev/rules.d/60-audiotransfer-uinput.rules", mode = "644" },
+    { source = "packaging/audiotransfer-uinput.conf", dest = "/usr/lib/modules-load.d/audiotransfer-uinput.conf", mode = "644" },
+]
+post_install_script = "modprobe uinput 2>/dev/null || true; udevadm control --reload-rules 2>/dev/null || true; udevadm trigger --name-match=uinput 2>/dev/null || true"
+
+[package.metadata.generate-rpm.requires]
+"/usr/bin/pactl" = "*"
+"libopus.so.0()(64bit)" = "*"
+"libpulse.so.0()(64bit)" = "*"
+"libpulse-simple.so.0()(64bit)" = "*"
+"libxkbcommon-x11.so.0()(64bit)" = "*"
+"libEGL.so.1()(64bit)" = "*"
+
+[package.metadata.generate-rpm.recommends]
+wl-clipboard = "*"
+xdotool = "*"

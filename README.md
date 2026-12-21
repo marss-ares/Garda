@@ -23,7 +23,23 @@ Fișierele gata compilate sunt în tab-ul **Actions** de pe GitHub: deschide ult
 
 **Update-uri:** APK-ul e semnat mereu cu aceeași cheie (`android/keystore/`), iar fiecare build are un număr de versiune mai mare. Așa că o versiune nouă se instalează direct peste cea veche, fără dezinstalare, și setările rămân. Păstrează cheia: dacă o pierzi, nu mai poți face update și trebuie dezinstalată aplicația. Nu face repo-ul public cât timp cheia e în el.
 
-### Linux
+### Fedora (pachet .rpm)
+
+Din Release descarci `audiotransfer-….x86_64.rpm`, apoi:
+
+```bash
+sudo dnf install ./audiotransfer-*.x86_64.rpm
+```
+
+`dnf` instalează singur ce îi trebuie. AudioTransfer apare în meniul de aplicații. Tastatura virtuală e activată din pachet: după instalare dă un logout/login o singură dată. Update-urile se instalează la fel, peste versiunea veche.
+
+Dacă firewall-ul blochează conexiunea:
+
+```bash
+sudo firewall-cmd --permanent --add-port=51515/tcp --add-port=51515/udp && sudo firewall-cmd --reload
+```
+
+### Linux (orice distribuție)
 
 Ai nevoie de PulseAudio sau PipeWire (cu `pipewire-pulse`, adică orice distribuție modernă), plus `pactl` și `libopus`:
 

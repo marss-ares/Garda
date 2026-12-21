@@ -44,10 +44,21 @@ jobs:
       - name: Build
         working-directory: linux
         run: cargo build --release
+      - name: Build RPM (Fedora)
+        working-directory: linux
+        run: |
+          cargo install cargo-generate-rpm --locked
+          cargo generate-rpm -s "version = \"0.1.${GITHUB_RUN_NUMBER}\""
+          ls -la target/generate-rpm
       - uses: actions/upload-artifact@v4
         with:
           name: AudioTransfer-linux-x86_64
           path: linux/target/release/audiotransfer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AudioTransfer-fedora-rpm
+          path: linux/target/generate-rpm/*.rpm
+          if-no-files-found: error
 
   # La fiecare push pe branch: Release pe GitHub cu APK-ul și programul Linux.
   # Versiunea v0.1.<nr. build> e aceeași cu versionName din aplicația Android.
@@ -68,6 +79,7 @@ jobs:
           cp dist/AudioTransfer-android/*.apk out/AudioTransfer-${V}.apk
           cp dist/AudioTransfer-linux-x86_64/audiotransfer out/audiotransfer-${V}-linux-x86_64
           chmod +x out/audiotransfer-*
+          cp dist/AudioTransfer-fedora-rpm/*.rpm out/
           ls -la out
       - uses: softprops/action-gh-release@v2
         with:
@@ -81,3 +93,4 @@ jobs:
             **Android:** instalează `AudioTransfer-v0.1.${{ github.run_number }}.apk` (Android 8+). Versiunile noi se instalează peste cea veche.
             **Linux (x86_64):** descarcă `audiotransfer-v0.1.${{ github.run_number }}-linux-x86_64`, apoi `chmod +x` și rulează-l.
             Ai nevoie de `pulseaudio-utils`, `libopus0` și `libxkbcommon-x11-0`. Detalii în README.
+            **Fedora:** descarcă fișierul `.rpm` și rulează `sudo dnf install ./audiotransfer-*.rpm`. Apare în meniu ca „AudioTransfer”.

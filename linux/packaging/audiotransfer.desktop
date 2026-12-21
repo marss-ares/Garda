@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AudioTransfer
+GenericName=Sunet, tastatură și clipboard cu telefonul
+Comment=Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură
+Exec=audiotransfer
+Icon=audiotransfer
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=audio;phone;android;microphone;keyboard;clipboard;
