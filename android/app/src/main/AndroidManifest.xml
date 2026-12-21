@@ -30,6 +30,32 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".KeyboardActivity"
+            android:exported="false"
+            android:label="Tastatură PC"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
+
+        <activity
+            android:name=".ClipSendActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".StatusWidget"
+            android:exported="false"
+            android:label="AudioTransfer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
         <service
             android:name=".AudioService"
             android:exported="false"

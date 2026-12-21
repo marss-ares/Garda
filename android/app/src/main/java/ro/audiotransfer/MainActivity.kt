@@ -132,6 +132,20 @@ class MainActivity : Activity() {
         btnConnect = Button(this).apply { textSize = 18f; setOnClickListener { toggle() } }
         root.addView(btnConnect, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(8) })
 
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun tool(label: String, f: () -> Unit) = tools.addView(Button(this).apply {
+            text = label; isAllCaps = false; setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        tool("⌨ Tastatură") {
+            if (Engine.control == null) Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
+            else startActivity(android.content.Intent(this, KeyboardActivity::class.java))
+        }
+        tool("📋 → PC") { clipToPc() }
+        tool("PC → 📋") {
+            Engine.control?.requestClipboard() ?: Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
+        }
+        root.addView(tools)
+
         status = TextView(this).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(12), 0, 0) }
         root.addView(status)
 
@@ -229,12 +243,23 @@ class MainActivity : Activity() {
 
     private fun toggle() {
         if (Engine.current != null) {
-            Engine.stop()
-            stopService(android.content.Intent(this, AudioService::class.java))
+            Engine.stop(this)
             refresh()
         } else {
             connect()
         }
+    }
+
+    private fun clipToPc() {
+        val c = Engine.control ?: return Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (t.isNullOrEmpty()) {
+            Toast.makeText(this, "Clipboard-ul telefonului e gol", Toast.LENGTH_SHORT).show()
+            return
+        }
+        c.sendClipboard(t)
+        Toast.makeText(this, "📋 Trimis la PC", Toast.LENGTH_SHORT).show()
     }
 
     private fun connect() {
@@ -242,10 +267,6 @@ class MainActivity : Activity() {
         val cfg = currentConfig()
         if (cfg.host.isEmpty()) {
             Toast.makeText(this, "Scrie IP-ul PC-ului sau apasă „Caută”", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!cfg.speaker && !cfg.mic) {
-            Toast.makeText(this, "Alege cel puțin sunetul PC-ului sau microfonul", Toast.LENGTH_SHORT).show()
             return
         }
         val need = mutableListOf<String>()
@@ -361,6 +382,7 @@ class MainActivity : Activity() {
             sb.append("  goluri (buffer gol): %d   aruncate (prea mult buffer): %d   reporniri redare: %d\n".format(st.underruns, st.dropped, st.restarts))
         }
         if (s.cfg.mic) sb.append("Microfon: ").append(st.micPackets).append(" pachete trimise\n")
+        sb.append("Tastatură / clipboard: ").append(if (Engine.control?.connected == true) "gata ⌨" else "mă conectez…").append('\n')
         status.text = sb
     }
 }

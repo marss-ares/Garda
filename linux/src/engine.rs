@@ -59,6 +59,8 @@ impl Shared {
 
 pub struct Engine {
     pub shared: Arc<Shared>,
+    pub control: Option<Arc<crate::control::Control>>,
+    ctrl_running: Arc<AtomicBool>,
     threads: Vec<thread::JoinHandle<()>>,
 }
 
@@ -91,11 +93,26 @@ impl Engine {
             let s = shared.clone();
             threads.push(thread::Builder::new().name("mic-play".into()).spawn(move || mic_loop(s, mic_rx)).unwrap());
         }
-        Ok(Engine { shared, threads })
+        let ctrl_running = Arc::new(AtomicBool::new(true));
+        let s2 = shared.clone();
+        let control = match crate::control::Control::start(ctrl_running.clone(), move |m| s2.log(m)) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                shared.log(format!("Nu pot porni tastatura/clipboard (TCP {PORT}): {e}"));
+                None
+            }
+        };
+        if let Some(c) = &control {
+            if let Some(e) = &c.keyboard.lock().unwrap().uinput_error {
+                shared.log(format!("Tastatura virtuală (uinput) indisponibilă: {e}"));
+            }
+        }
+        Ok(Engine { shared, control, ctrl_running, threads })
     }
 
     pub fn stop(&mut self) {
         self.shared.running.store(false, Ordering::SeqCst);
+        self.ctrl_running.store(false, Ordering::SeqCst);
         for t in self.threads.drain(..) {
             let _ = t.join();
         }

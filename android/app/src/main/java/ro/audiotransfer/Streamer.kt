@@ -61,7 +61,14 @@ class Stats {
  *  - rx: primește sunetul PC-ului, îl decodează și îl redă
  *  - mic: înregistrează microfonul și îl trimite
  */
-class Streamer(val cfg: Config) {
+class Streamer(val cfg: Config, private val ctx: android.content.Context) {
+    /** Setat când se conectează/deconectează căști, Bluetooth etc. -> refacem AudioTrack pe noua ieșire. */
+    @Volatile private var routeChanged = false
+    private val deviceCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { routeChanged = true }
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { routeChanged = true }
+    }
+
     val stats = Stats()
     @Volatile private var running = false
     private lateinit var sock: DatagramSocket
@@ -159,6 +166,9 @@ class Streamer(val cfg: Config) {
         var lastSeq = -1L
         val decoders = arrayOfNulls<OpusDecoder>(3)
         var dropping = false
+        val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        am.registerAudioDeviceCallback(deviceCallback, android.os.Handler(android.os.Looper.getMainLooper()))
+        routeChanged = false
         var lastHead = -1L
         var headMovedAt = System.currentTimeMillis()
         val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
@@ -203,8 +213,15 @@ class Streamer(val cfg: Config) {
                         // (re)creăm AudioTrack dacă s-a schimbat formatul sau buffer-ul
                         val target = cfg.bufferMs
                         val wantBuf = maxOf(target * 2 + 40, 80)
+                        if (routeChanged && track != null) {
+                            // căști / Bluetooth conectate sau scoase: AudioTrack nou, pe ieșirea curentă
+                            routeChanged = false
+                            track?.release(); track = null
+                            stats.restarts++
+                        }
                         if (track == null || trackCh != ch || trackBuf != wantBuf) {
                             track?.release()
+                            routeChanged = false
                             track = makeTrack(ch, wantBuf)
                             trackCh = ch
                             trackBuf = wantBuf
@@ -279,6 +296,7 @@ class Streamer(val cfg: Config) {
             }
         } finally {
             track?.release()
+            runCatching { am.unregisterAudioDeviceCallback(deviceCallback) }
         }
     }
 

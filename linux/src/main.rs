@@ -1,4 +1,7 @@
 mod audio;
+mod clip;
+mod control;
+mod input;
 mod engine;
 mod protocol;
 mod settings;
@@ -246,6 +249,52 @@ impl App {
             drop(status);
             *s.mic.lock().unwrap() = ms;
         });
+
+        // ---- tastatură + clipboard
+        if let Some(ctl) = engine.control.clone() {
+            ui.collapsing_header_open("⌨  Tastatură și 📋 clipboard", |ui| {
+                let (desc, uinput) = {
+                    let k = ctl.keyboard.lock().unwrap();
+                    (k.describe(), k.is_uinput())
+                };
+                egui::Grid::new("kb").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+                    ui.label("Tastatură");
+                    ui.label(desc);
+                    ui.end_row();
+                    ui.label("Caractere scrise");
+                    ui.label(ctl.typed.load(std::sync::atomic::Ordering::Relaxed).to_string());
+                    ui.end_row();
+                    ui.label("Conectate");
+                    let names: Vec<String> = ctl.conns.lock().unwrap().iter().map(|c| c.name.lock().unwrap().clone()).collect();
+                    ui.label(if names.is_empty() { "niciun telefon".to_string() } else { names.join(", ") });
+                    ui.end_row();
+                    ui.label("Ultimul clipboard primit");
+                    let last = ctl.last_clip_in.lock().unwrap().clone();
+                    let preview: String = last.chars().take(80).collect();
+                    ui.label(if last.is_empty() { "—".to_string() } else if last.chars().count() > 80 { format!("{preview}…") } else { preview });
+                    ui.end_row();
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("📋 Trimite clipboard-ul PC-ului la telefon").clicked() {
+                        let n = ctl.push_clipboard();
+                        s.log(if n == 0 { "Niciun telefon conectat pentru clipboard".to_string() } else { format!("📋 Clipboard trimis la {n} telefon(oane)") });
+                    }
+                    if !uinput && ui.button("🔑 Activează tastatura (cere parola o dată)").clicked() {
+                        let (ctl2, s2) = (ctl.clone(), s.clone());
+                        std::thread::spawn(move || {
+                            match input::enable_uinput_access() {
+                                Ok(true) => {
+                                    ctl2.reload_keyboard();
+                                    s2.log(format!("Tastatura: {}", ctl2.keyboard.lock().unwrap().describe()));
+                                }
+                                Ok(false) => s2.log("Activarea tastaturii a fost anulată"),
+                                Err(e) => s2.log(format!("Nu pot activa tastatura (pkexec): {e}")),
+                            }
+                        });
+                    }
+                });
+            });
+        }
 
         ui.separator();
         ui.strong("Dispozitive conectate");

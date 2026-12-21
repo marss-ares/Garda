@@ -4,6 +4,15 @@ Sunet între PC-ul Linux și telefonul Android prin Wi-Fi, cu întârziere cât 
 
 - 🔊 **Sunet PC → telefon**: telefonul devine boxă sau căști wireless pentru PC.
 - 🎤 **Microfon telefon → PC**: pe PC apare microfonul virtual **„AudioTransfer-Microfon-Telefon”**, pe care îl poți alege în Discord, OBS, Zoom etc.
+- ⌨ **Telefonul ca tastatură**: ce scrii pe telefon apare imediat pe PC, în fereastra activă. Are și taste speciale (Ctrl, Alt, Esc, săgeți, F1–F12) și butoane media (volum, play/pauză).
+- 📋 **Clipboard în ambele sensuri**: telefon → PC și PC → telefon.
+- 🧩 **Widget** pe ecranul telefonului: stare, ping, conectare/oprire, tastatură și clipboard.
+
+### Tastatura pe Linux
+
+Cea mai bună metodă e o tastatură virtuală (uinput): merge pe X11 și pe Wayland, în orice desktop. Prima dată apasă în aplicația de pe PC **„🔑 Activează tastatura”** și introdu parola. Butonul instalează o regulă udev care dă acces la `/dev/uinput` utilizatorului logat. După asta, uneori trebuie un logout/login.
+
+Dacă nu vrei asta, aplicația folosește `xdotool` (X11), `ydotool` sau `wtype` (Wayland), dacă le ai instalate. Pentru diacritice (ă, î, ș, ț) cu uinput e bine să ai instalat `xdotool` (X11) sau `wtype` (Wayland). Altfel se scriu prin clipboard + Ctrl+V.
 
 ## Instalare
 

@@ -22,9 +22,18 @@ class AudioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            Engine.stop()
+            Engine.stop(this)
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_CONNECT && Engine.current == null) {
+            // pornit din widget
+            val cfg = Engine.savedConfig(this)
+            if (cfg != null) {
+                // trebuie să intrăm în foreground imediat, apoi pornim conexiunea
+                startForegroundCompat(cfg)
+                Engine.start(this, cfg)
+            }
         }
         val s = Engine.current
         if (s == null) {
@@ -40,6 +49,9 @@ class AudioService : Service() {
         if (wifiLock == null) wifiLock = wm.createWifiLock(mode, "AudioTransfer:wifi").apply { acquire() }
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (wakeLock == null) wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudioTransfer:cpu").apply { acquire() }
+        // widget-ul arată ping-ul: îl actualizăm din când în când
+        handler.removeCallbacks(widgetTick)
+        handler.postDelayed(widgetTick, 2000)
         return START_NOT_STICKY
     }
 
@@ -68,7 +80,17 @@ class AudioService : Service() {
         }
     }
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val widgetTick = object : Runnable {
+        override fun run() {
+            if (Engine.current == null) return
+            Engine.changed(this@AudioService)
+            handler.postDelayed(this, 3000)
+        }
+    }
+
     override fun onDestroy() {
+        handler.removeCallbacks(widgetTick)
         wifiLock?.takeIf { it.isHeld }?.release()
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
@@ -77,22 +99,7 @@ class AudioService : Service() {
     companion object {
         const val CHANNEL = "stream"
         const val ACTION_STOP = "ro.audiotransfer.STOP"
+        const val ACTION_CONNECT = "ro.audiotransfer.CONNECT"
     }
 }
 
-/** Instanța curentă de streaming, comună pentru Activity și Service. */
-object Engine {
-    @Volatile var current: Streamer? = null
-        private set
-
-    fun start(ctx: Context, cfg: Config) {
-        stop()
-        current = Streamer(cfg).also { it.start() }
-        ctx.startForegroundService(Intent(ctx, AudioService::class.java))
-    }
-
-    fun stop() {
-        current?.stop()
-        current = null
-    }
-}
