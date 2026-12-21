@@ -295,7 +295,12 @@ class LauncherSettingsActivity : Activity() {
         val ti = Themes.index(this)
         chips(look, Themes.all.mapIndexed { i, p -> p.name to (i == ti) }) { Themes.set(this, it); recreate() }
 
+        // fără salt automat la câmpul de text (orașul); titlul rămâne sus
+        root.isFocusableInTouchMode = true
+        root.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        root.requestFocus()
         setContentView(ScrollView(this).apply {
+            fitsSystemWindows = true
             setBackgroundColor(th.bg)
             addView(root, ViewGroup.LayoutParams(-1, -2))
         })

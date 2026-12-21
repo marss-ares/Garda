@@ -224,7 +224,7 @@ class LauncherActivity : Activity() {
         drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // peste imaginea de fundal, întunecată, ca lista să se citească bine
-            setBackgroundColor(0xEB0C0D0F.toInt())
+            setBackgroundColor(if (android.os.Build.VERSION.SDK_INT >= 31) 0xD90C0D0F.toInt() else 0xF50C0D0F.toInt())
             setPadding(dp(16), dp(12), dp(40), 0)
             visibility = View.GONE
             isClickable = true
@@ -700,7 +700,14 @@ class LauncherActivity : Activity() {
 
     // ------------------------------------------------------------------ setări rapide
 
+    /** Ecranul principal estompat (blur) sub listă / setări rapide, pe Android 12+. */
+    private fun blurHome(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        home.setRenderEffect(if (on) android.graphics.RenderEffect.createBlurEffect(28 * d, 28 * d, android.graphics.Shader.TileMode.CLAMP) else null)
+    }
+
     internal fun openQuick() {
+        blurHome(true)
         buildQuick()
         quick.visibility = View.VISIBLE
         scrim.visibility = View.VISIBLE
@@ -711,6 +718,7 @@ class LauncherActivity : Activity() {
 
     private fun closeQuick() {
         if (quick.visibility != View.VISIBLE) return
+        blurHome(false)
         quick.animate().translationX(-quick.width.toFloat()).setDuration(180).withEndAction { quick.visibility = View.GONE }.start()
         scrim.animate().alpha(0f).setDuration(180).withEndAction { scrim.visibility = View.GONE }.start()
     }
@@ -764,6 +772,8 @@ class LauncherActivity : Activity() {
             })
             row!!.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         }
+        val rest = (3 - tiles.size % 3) % 3
+        repeat(rest) { row?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }) }
         quick.addView(TextView(this).apply {
             text = "Glisează spre stânga sau atinge în afară ca să închizi."; textSize = 12f; setTextColor(0x66FFFFFF); setPadding(dp(4), dp(10), 0, 0)
         })
@@ -841,6 +851,11 @@ class LauncherActivity : Activity() {
     // ------------------------------------------------------------------ lista completă
 
     internal fun openDrawer(letter: String?, focusSearch: Boolean) {
+        if (drawer.visibility != View.VISIBLE) {
+            drawer.alpha = 0f; drawer.translationY = 24 * d
+            drawer.animate().alpha(1f).translationY(0f).setDuration(180).start()
+        }
+        blurHome(true)
         drawer.visibility = View.VISIBLE
         fab.visibility = View.VISIBLE
         search.setText("")
@@ -856,6 +871,7 @@ class LauncherActivity : Activity() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
         drawer.visibility = View.GONE
         fab.visibility = View.GONE
+        if (!this::quick.isInitialized || quick.visibility != View.VISIBLE) blurHome(false)
         panel.visibility = View.GONE
         adapter.setActive(null)
     }

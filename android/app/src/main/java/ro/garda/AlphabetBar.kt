@@ -47,12 +47,12 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         if (letters.isEmpty()) return
         val st = step()
-        val base = minOf(11 * d, st * 0.8f)
+        val base = minOf(10 * d, st * 0.75f)
         for ((i, l) in letters.withIndex()) {
             val cy = top() + st * (i + 0.5f)
             var x = width - 14 * d
             var size = base
-            var col = color and 0x00FFFFFF or (0x99 shl 24)
+            var col = color and 0x00FFFFFF or (0x70 shl 24)
             if (touching) {
                 // valul: deplasare și mărire după distanța față de deget (clopot Gauss)
                 val dist = (cy - fingerY) / (st * 2.2f)
