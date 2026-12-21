@@ -191,15 +191,19 @@ class MainActivity : Activity() {
         parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top); marginStart = -dp(4); marginEnd = -dp(4) })
     }
 
-    private fun chip(parent: LinearLayout, label: String, icon: Int? = null, onClick: () -> Unit) = text(label, 14f).apply {
+    private fun chip(parent: LinearLayout, label: String, icon: Int? = null, onClick: () -> Unit) = text(label, 13f).apply {
         gravity = Gravity.CENTER
+        // un singur rând: textul nu se mai rupe pe mai multe linii
+        isSingleLine = true
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         if (icon != null) {
             setCompoundDrawablesRelative(ico(icon, cSub), null, null, null)
             compoundDrawablePadding = if (label.isEmpty()) 0 else dp(6)
         }
-        setPadding(dp(10), dp(10), dp(10), dp(10))
+        setPadding(dp(6), dp(11), dp(6), dp(11))
         setOnClickListener { onClick() }
-        parent.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        parent.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
     }
 
     private fun setChip(v: TextView, on: Boolean) {
@@ -311,8 +315,8 @@ class MainActivity : Activity() {
         val rot = card(root, 6)
         val rr = row(rot, 0)
         val rotUi = mapOf(
-            Rotation.AUTO to ("Auto" to R.drawable.lc_rotate_cw), 0 to ("" to R.drawable.lc_arrow_up),
-            1 to ("" to R.drawable.lc_arrow_right), 2 to ("Întors" to R.drawable.lc_arrow_down), 3 to ("" to R.drawable.lc_arrow_left),
+            Rotation.AUTO to ("" to R.drawable.lc_rotate_cw), 0 to ("" to R.drawable.lc_arrow_up),
+            1 to ("" to R.drawable.lc_arrow_right), 2 to ("" to R.drawable.lc_arrow_down), 3 to ("" to R.drawable.lc_arrow_left),
         )
         rotChips = Rotation.modes.map { (m, _) ->
             val (l, ic) = rotUi[m]!!
@@ -352,7 +356,7 @@ class MainActivity : Activity() {
         val cr = row(advanced, 0)
         codecChips = listOf(
             Protocol.CODEC_OPUS to chip(cr, "Opus") { micCodec = Protocol.CODEC_OPUS; micSettingsChanged() },
-            Protocol.CODEC_PCM16 to chip(cr, "PCM (fără compresie)") { micCodec = Protocol.CODEC_PCM16; micSettingsChanged() },
+            Protocol.CODEC_PCM16 to chip(cr, "PCM") { micCodec = Protocol.CODEC_PCM16; micSettingsChanged() },
         )
         brLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, 0) }
         advanced.addView(brLabel)
@@ -618,7 +622,8 @@ class MainActivity : Activity() {
         val ok = Rotation.canDraw(this)
         val cur = if (ok) Rotation.current(this) else Int.MIN_VALUE
         rotChips.forEach { (m, v) -> setChip(v, m == cur) }
-        rotHint.text = if (ok) "Se aplică în tot telefonul. Mai rapid: în panoul de sus adaugă butonul „Ecran întors”."
+        val name = when (cur) { Rotation.AUTO -> "rotire automată"; 0 -> "vertical"; 1 -> "orizontal (90°)"; 2 -> "întors (180°)"; 3 -> "orizontal (270°)"; else -> "rotire automată" }
+        rotHint.text = if (ok) "Acum: $name. Se aplică în tot telefonul; în panoul de sus poți adăuga butonul „Ecran întors”."
         else "Prima dată Android îți cere permisiunea „Afișare peste alte aplicații” pentru AudioTransfer."
     }
 
