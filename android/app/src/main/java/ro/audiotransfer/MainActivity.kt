@@ -589,7 +589,7 @@ class MainActivity : Activity() {
             else -> {
                 dot.setTextColor(cGreen)
                 stTitle.text = "Conectat"
-                stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms"
+                stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms" + if (s.cfg.speaker && st.output != "—") " · 🎧 ${st.output}" else ""
             }
         }
 
@@ -600,6 +600,7 @@ class MainActivity : Activity() {
         if (s.cfg.speaker) {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500
             sb.append("Sunet:     ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
+            sb.append("Se aude:   ").append(st.output).append('\n')
             sb.append("Buffer:    %.0f ms  (țintă %d ms%s)\n".format(st.bufferedMs, st.targetMs, if (s.cfg.autoBuffer) ", automat" else ""))
             sb.append("Pachete:   %d  (pierdute %d)\n".format(st.rxPackets, st.lost))
             sb.append("Goluri:    %d   aruncate: %d   reporniri: %d\n".format(st.underruns, st.dropped, st.restarts))

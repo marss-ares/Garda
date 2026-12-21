@@ -45,6 +45,8 @@ class Stats {
     @Volatile var restarts = 0
     /** Buffer-ul țintă folosit acum (automat sau manual), ms. */
     @Volatile var targetMs = 0
+    /** Unde se aude acum (difuzor, căști cu fir, Bluetooth…). */
+    @Volatile var output = "—"
     @Volatile var dropped = 0L
     @Volatile var micPackets = 0L
     @Volatile var rxFormat = ""
@@ -175,6 +177,10 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         routeChanged = false
         val auto = AutoBuffer()
         var lastHead = -1L
+        var lastUnderruns = 0
+        var trackCreatedAt = 0L
+        var stuckRestarts = 0
+        var lastRouteCheck = 0L
         var headMovedAt = System.currentTimeMillis()
         val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -239,11 +245,18 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                         if (track == null || trackCh != ch || trackBuf != wantBuf) {
                             track?.release()
                             routeChanged = false
-                            track = makeTrack(ch, wantBuf)
+                            track = runCatching { makeTrack(ch, wantBuf, true) }.getOrElse { makeTrack(ch, wantBuf, false) }
                             trackCh = ch
                             trackBuf = wantBuf
                             written = 0
-                            playing = false
+                            lastUnderruns = 0
+                            trackCreatedAt = System.currentTimeMillis()
+                            headMovedAt = trackCreatedAt
+                            lastHead = -1L
+                            // pornim imediat, cu buffer-ul țintă umplut cu liniște
+                            val pre = (if (cfg.autoBuffer) Math.round(auto.targetMs).toInt() else cfg.bufferMs) * Protocol.SAMPLE_RATE / 1000
+                            written += writeSilence(track!!, pre, ch)
+                            track!!.play()
                             stats.rxFormat = (if (codec == Protocol.CODEC_OPUS) "Opus" else "PCM") +
                                 " ${if (ch == 2) "stereo" else "mono"}, pachet ${fs * 1000f / Protocol.SAMPLE_RATE} ms"
                         }
@@ -268,15 +281,22 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
 
                         // control al întârzierii
                         val targetFrames = target * Protocol.SAMPLE_RATE / 1000L
-                        val queued = queuedFrames(t)
-                        if (playing && queued <= 0) {
-                            // buffer gol: pauză și umplem din nou până la țintă
-                            t.pause()
-                            playing = false
-                            stats.underruns++
-                            auto.onUnderrun()
-                            written = (t.playbackHeadPosition.toLong() and 0xffffffffL)
+                        val now = System.currentTimeMillis()
+
+                        // Gol real (sistemul n-a avut ce reda): în loc de pauză (care strică Bluetooth-ul),
+                        // completăm cu liniște până la țintă și mărim buffer-ul automat.
+                        val ur = t.underrunCount
+                        if (ur > lastUnderruns) {
+                            lastUnderruns = ur
+                            if (now - trackCreatedAt > 1500) {
+                                stats.underruns++
+                                auto.onUnderrun()
+                            }
+                            val missing = targetFrames - queuedFrames(t)
+                            if (missing > 0) written += writeSilence(t, missing.toInt(), ch)
                         }
+
+                        val queued = queuedFrames(t)
                         if (queued > targetFrames + maxOf(targetFrames, 960L)) dropping = true
                         else if (queued <= targetFrames) dropping = false
                         if (dropping) {
@@ -291,23 +311,24 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                             }
                         }
 
-                        // Paznic: dacă redarea a înghețat (sistemul a oprit fluxul), refacem AudioTrack-ul.
-                        // Altfel buffer-ul rămâne plin, aruncăm tot și nu se mai aude nimic.
-                        val now = System.currentTimeMillis()
+                        // Paznic: redarea chiar s-a blocat (nu doar pornește încet, cum face Bluetooth-ul
+                        // în prima secundă) -> refacem AudioTrack-ul. Răbdare 3 s, apoi tot mai mult.
                         val head = t.playbackHeadPosition.toLong() and 0xffffffffL
                         if (head != lastHead) {
                             lastHead = head
                             headMovedAt = now
-                        } else if (playing && now - headMovedAt > 700) {
+                            stuckRestarts = 0
+                        } else if (now - headMovedAt > 3000L * (1 + stuckRestarts) && now - trackCreatedAt > 3000) {
                             t.release(); track = null; stats.restarts++
+                            stuckRestarts = minOf(stuckRestarts + 1, 5)
                             lastHead = -1L; headMovedAt = now
                             continue
                         }
-                        if (playing && t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
+                        if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
                         stats.bufferedMs = queuedFrames(t) * 1000f / Protocol.SAMPLE_RATE
-                        if (!playing && queuedFrames(t) >= targetFrames) {
-                            t.play()
-                            playing = true
+                        if (now - lastRouteCheck > 1000) {
+                            lastRouteCheck = now
+                            stats.output = describe(t.routedDevice)
                         }
                     }
                 }
@@ -318,7 +339,31 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         }
     }
 
-    private fun makeTrack(ch: Int, bufMs: Int): AudioTrack {
+    private val silence = ShortArray(48000 * 2)
+
+    /** Scrie [frames] cadre de liniște; întoarce câte cadre au intrat. */
+    private fun writeSilence(t: AudioTrack, frames: Int, ch: Int): Long {
+        val n = minOf(frames, 48000) * ch
+        val w = t.write(silence, 0, n, AudioTrack.WRITE_NON_BLOCKING)
+        return if (w > 0) (w / ch).toLong() else 0L
+    }
+
+    private fun describe(d: android.media.AudioDeviceInfo?): String {
+        if (d == null) return "—"
+        val kind = when (d.type) {
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "difuzorul telefonului"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "receptor"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "căști cu fir"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "căști Bluetooth"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (apel)"
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "căști USB"
+            else -> "ieșire ${d.type}"
+        }
+        val name = d.productName?.toString()?.takeIf { it.isNotBlank() && it != android.os.Build.MODEL }
+        return if (name != null) "$kind ($name)" else kind
+    }
+
+    private fun makeTrack(ch: Int, bufMs: Int, lowLatency: Boolean): AudioTrack {
         val mask = if (ch == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
         val min = AudioTrack.getMinBufferSize(Protocol.SAMPLE_RATE, mask, AudioFormat.ENCODING_PCM_16BIT)
         val bytes = maxOf(min, Protocol.SAMPLE_RATE / 1000 * bufMs * 2 * ch)
@@ -337,9 +382,10 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                     .build()
             )
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setPerformanceMode(if (lowLatency) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_NONE)
             .setBufferSizeInBytes(bytes)
             .build()
+            .also { check(it.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack neinițializat" } }
     }
 
     // ---------------- microfon telefon -> PC ----------------
