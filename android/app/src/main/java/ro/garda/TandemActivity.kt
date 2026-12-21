@@ -348,7 +348,8 @@ class TandemActivity : Activity() {
         swAuto = Switch(this).apply {
             text = "Conectare automată la deschidere"
             setTextColor(cText)
-            thumbTintList = ColorStateList.valueOf(cAccent)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFF34C759.toInt(), 0xFF5A5E66.toInt()))
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
         }
         advanced.addView(swAuto)

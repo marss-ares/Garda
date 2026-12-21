@@ -10,7 +10,9 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -68,14 +70,53 @@ class LauncherSettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
-    private fun switch(parent: LinearLayout, label: String, key: String, def: Boolean, onChange: (Boolean) -> Unit = {}) {
-        parent.addView(Switch(this).apply {
-            text = label; textSize = 15f; setTextColor(th.text)
-            isChecked = lp.getBoolean(key, def)
-            thumbTintList = ColorStateList.valueOf(th.accent)
-            setPadding(0, dp(8), 0, dp(8))
-            setOnCheckedChangeListener { _, on -> lp.edit().putBoolean(key, on).apply(); onChange(on) }
-        })
+    private val ON = 0xFF34C759.toInt()
+    private val OFF = 0xFF5A5E66.toInt()
+
+    /** Comutator propriu, bine vizibil: verde = pornit, gri = oprit. */
+    private fun toggle(on: Boolean): FrameLayout {
+        val f = FrameLayout(this)
+        f.background = GradientDrawable().apply { setColor(if (on) ON else OFF); cornerRadius = 15 * d }
+        val knob = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            elevation = 2 * d
+            translationX = if (on) 22 * d else 0f
+        }
+        f.addView(knob, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(3) })
+        return f
+    }
+
+    private fun setToggle(f: FrameLayout, on: Boolean) {
+        (f.background as GradientDrawable).setColor(if (on) ON else OFF)
+        f.getChildAt(0).animate().translationX(if (on) 22 * d else 0f).setDuration(150).start()
+    }
+
+    /** Rând cu iconiță (opțional), titlu, subtitlu (opțional) și comutator; tot rândul se poate atinge. */
+    private fun switch(parent: LinearLayout, label: String, key: String, def: Boolean, icon: Int? = null,
+                       subtitle: ((Boolean) -> String)? = null, onChange: (Boolean) -> Unit = {}) {
+        var on = lp.getBoolean(key, def)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+        }
+        if (icon != null) row.addView(ImageView(this).apply {
+            setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text)
+        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(text(label, 15f))
+        val sub = subtitle?.let { text(it(on), 12f, th.sub).also { t -> texts.addView(t) } }
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val t = toggle(on)
+        row.addView(t, LinearLayout.LayoutParams(dp(52), dp(30)).apply { marginStart = dp(12) })
+        row.background = clickable(Color.TRANSPARENT)
+        row.setOnClickListener {
+            on = !on
+            lp.edit().putBoolean(key, on).apply()
+            setToggle(t, on)
+            sub?.text = subtitle?.invoke(on)
+            row.postDelayed({ onChange(on) }, 160)
+        }
+        parent.addView(row)
     }
 
     private fun chips(parent: LinearLayout, items: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
@@ -157,7 +198,8 @@ class LauncherSettingsActivity : Activity() {
 
         val tandem = section("Tandem · legătura cu PC-ul", R.drawable.lc_monitor)
         tandem.addView(text("Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură, clipboard și rotirea ecranului.", 13f, th.sub))
-        switch(tandem, "Mod Tandem (iconița apare jos pe ecranul principal)", "tandem", false) { build() }
+        switch(tandem, "Mod Tandem", "tandem", false, R.drawable.lc_monitor,
+            { if (it) "Pornit · iconița Tandem apare jos pe ecranul principal" else "Oprit · atinge ca să pornești" }) { build() }
         if (lp.getBoolean("tandem", false)) {
             action(tandem, "Deschide Tandem", R.drawable.lc_monitor_up) { startActivity(Intent(this, TandemActivity::class.java)) }
         }
@@ -171,10 +213,10 @@ class LauncherSettingsActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
         }
-        switch(wd, "Muzica ce cântă acum", "wMedia", true)
-        switch(wd, "Notificări sub aplicațiile favorite", "wNotifs", true)
-        switch(wd, "Următoarea alarmă", "wAlarm", true)
-        switch(wd, "Vremea", "wWeather", true)
+        switch(wd, "Muzica ce cântă acum", "wMedia", true, R.drawable.lc_music)
+        switch(wd, "Notificări sub aplicațiile favorite", "wNotifs", true, R.drawable.lc_bell)
+        switch(wd, "Următoarea alarmă", "wAlarm", true, R.drawable.lc_alarm_clock)
+        switch(wd, "Vremea", "wWeather", true, R.drawable.lc_cloud_sun)
         val cityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val city = android.widget.EditText(this).apply {
             hint = "Orașul (ex. Chișinău)"; setText(Weather.city(this@LauncherSettingsActivity))
@@ -286,7 +328,7 @@ class LauncherSettingsActivity : Activity() {
                 }
                 .show()
         }
-        switch(look, "Iconițe lângă nume", "showIcons", true)
+        switch(look, "Iconițe lângă nume", "showIcons", true, R.drawable.lc_layout_grid)
         look.addView(text("Mărimea textului", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
         val sizes = listOf("Mic" to 20, "Mediu" to 26, "Mare" to 32)
         val cur = lp.getInt("favSize", 26)

@@ -131,6 +131,8 @@ class KeyboardActivity : Activity() {
 
         val sw = Switch(this).apply {
             text = "Sugestii: cuvânt cu cuvânt (alegi sugestia, apoi ajunge pe PC)"
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFF34C759.toInt(), 0xFF5A5E66.toInt()))
             setTextColor(th.sub)
             textSize = 13f
             isChecked = wordMode
