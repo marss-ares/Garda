@@ -253,6 +253,7 @@ class TandemActivity : Activity() {
             setPadding(dp(16), dp(20), dp(16), dp(32))
         }
 
+        HomeStyle.topOffsetPx(this).takeIf { it > 0 }?.let { root.addView(View(this), LinearLayout.LayoutParams(-1, it)) }
         root.addView(text("Tandem", 26f, cText, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
 
         // ---- cardul de stare

@@ -78,5 +78,12 @@ class ScreenshotTest {
         shot(root, "3-setari-rapide")
         val s = Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup().get()
         shot(s.window.decorView, "4-setari")
+
+        // ecran stricat sus (60%), litere ascunse, listă centrată, iconițe mari
+        RuntimeEnvironment.getApplication().getSharedPreferences("launcher", 0).edit()
+            .putInt("usableTop", 55).putBoolean("lettersHome", false).putInt("favAlign", 100).putInt("iconSize", 44).putInt("favSpacing", 6)
+            .commit()
+        val b = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
+        shot(b.window.decorView, "5-ecran-jos")
     }
 }

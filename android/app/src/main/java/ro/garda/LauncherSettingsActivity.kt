@@ -172,8 +172,69 @@ class LauncherSettingsActivity : Activity() {
             .show()
     }
 
+    private var preview: FrameLayout? = null
+
+    /** Rând cu titlu, valoare și slider; schimbarea se vede imediat în previzualizare. */
+    private fun slider(parent: LinearLayout, label: String, key: String, def: Int, min: Int, max: Int, unit: String) {
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(4), dp(12), dp(4), 0) }
+        head.addView(text(label, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+        val v = text("", 14f, th.sub)
+        head.addView(v)
+        parent.addView(head)
+        val cur = lp.getInt(key, def).coerceIn(min, max)
+        v.text = "$cur $unit"
+        parent.addView(android.widget.SeekBar(this).apply {
+            this.max = max - min
+            progress = cur - min
+            progressTintList = ColorStateList.valueOf(ON)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    val x = p + min
+                    v.text = "$x $unit"
+                    lp.edit().putInt(key, x).apply()
+                    refreshPreview()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+        })
+    }
+
+    /** Un ecran principal în miniatură, cu valorile curente (la mărime reală). */
+    private fun refreshPreview() {
+        val box = preview ?: return
+        box.removeAllViews()
+        val st = HomeStyle(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(st.side), dp(16), dp(24), dp(12)) }
+        if (st.clockSize > 0) col.addView(TextView(this).apply {
+            text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            textSize = st.clockSize.toFloat(); setTextColor(Color.WHITE); typeface = android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL)
+            includeFontPadding = false
+        })
+        if (st.showDate) col.addView(TextView(this).apply {
+            text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("ro")).format(java.util.Date()).replaceFirstChar { it.uppercase() }
+            textSize = 14f; setTextColor(0xCCFFFFFF.toInt())
+        })
+        col.addView(View(this), LinearLayout.LayoutParams(-1, 0, st.align.toFloat().coerceAtLeast(0.001f)))
+        val favs = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this).take(5)
+        val demo = if (favs.isEmpty()) listOf("Telefon", "Mesaje", "Chrome").map { it to null } else favs.map { it.label to it.icon }
+        for ((label, icon) in demo) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(st.spacing), 0, dp(st.spacing)) }
+            if (st.iconSize > 0) r.addView(ImageView(this).apply {
+                if (icon != null) setImageDrawable(icon) else background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66FFFFFF) }
+            }, LinearLayout.LayoutParams(dp(st.iconSize), dp(st.iconSize)).apply { marginEnd = dp(16) })
+            r.addView(TextView(this).apply { text = label; textSize = st.textSize.toFloat(); setTextColor(Color.WHITE); typeface = st.typeface(); isSingleLine = true })
+            col.addView(r)
+        }
+        col.addView(View(this), LinearLayout.LayoutParams(-1, 0, (100 - st.align).toFloat().coerceAtLeast(0.001f)))
+        box.addView(col, FrameLayout.LayoutParams(-1, -1))
+    }
+
     private fun build() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
+        // ecran stricat sus: pagina începe mai jos
+        HomeStyle.topOffsetPx(this).takeIf { it > 0 }?.let { root.addView(View(this), LinearLayout.LayoutParams(-1, it)) }
         root.addView(text("Setări", 26f, th.text, true))
 
         val home = section("Ecran principal", R.drawable.lc_smartphone)
@@ -293,6 +354,42 @@ class LauncherSettingsActivity : Activity() {
         }
         ab.addView(text("Glisează de la stânga la dreapta pe ecranul principal pentru setările rapide.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
 
+        // ecran stricat sus: folosești doar partea de jos
+        val scr = section("Ecran (zona de sus stricată)", R.drawable.lc_move_vertical)
+        scr.addView(text("Dacă partea de sus a ecranului nu se vede, Garda poate folosi doar partea de jos: ecranul principal, lista, setările rapide și această pagină încep mai jos.", 13f, th.sub))
+        slider(scr, "Zona de sus ignorată", "usableTop", 0, 0, 85, "%")
+        switch(scr, "Trage în jos ca să cobori ecranul", "reach", false, R.drawable.lc_arrow_down,
+            { if (it) "Pe ecranul principal tragi în jos și tot ecranul coboară după deget" else "Oprit" })
+        switch(scr, "Revine când ridici degetul", "reachSnap", false, R.drawable.lc_rotate_ccw,
+            { if (it) "Ecranul urcă înapoi imediat ce ridici degetul" else "Rămâne jos ca să poți atinge, revine după 10 s sau la Înapoi" })
+
+        // aplicații ascunse
+        val hid = section("Aplicații ascunse", R.drawable.lc_eye_off)
+        hid.addView(text("Nu apar în listă și în căutare. Le ascunzi și ținând apăsat pe o aplicație › Ascunde din listă.", 13f, th.sub))
+        val allApps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
+        val hiddenKeys = AppRepo.hidden(this)
+        for (a in allApps.filter { it.key in hiddenKeys }) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+            r.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
+            r.addView(text(a.label, 15f).apply { isSingleLine = true }, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply {
+                setImageResource(R.drawable.lc_eye); imageTintList = ColorStateList.valueOf(th.text)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setOnClickListener { AppRepo.setHidden(this@LauncherSettingsActivity, a, false); build() }
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            hid.addView(r)
+        }
+        action(hid, "Ascunde aplicații…", R.drawable.lc_eye_off) {
+            val vis = allApps.filter { it.key !in AppRepo.hidden(this) }
+            val chosen = BooleanArray(vis.size)
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Alege ce ascunzi")
+                .setMultiChoiceItems(vis.map { it.label }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+                .setPositiveButton("Ascunde") { _, _ -> vis.forEachIndexed { i, a -> if (chosen[i]) AppRepo.setHidden(this, a, true) }; build() }
+                .setNegativeButton("Renunță", null)
+                .show()
+        }
+
         val favs = section("Favorite", R.drawable.lc_history)
         favs.addView(text("Adaugi o aplicație ținând apăsat pe ea în listă (bara de litere sau căutarea).", 13f, th.sub))
         for (a in AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this)) {
@@ -328,11 +425,27 @@ class LauncherSettingsActivity : Activity() {
                 }
                 .show()
         }
-        switch(look, "Iconițe lângă nume", "showIcons", true, R.drawable.lc_layout_grid)
-        look.addView(text("Mărimea textului", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
-        val sizes = listOf("Mic" to 20, "Mediu" to 26, "Mare" to 32)
-        val cur = lp.getInt("favSize", 26)
-        chips(look, sizes.map { it.first to (it.second == cur) }) { lp.edit().putInt("favSize", sizes[it].second).apply(); build() }
+        // previzualizare live: schimbările se văd aici, fără să ieși pe ecranul principal
+        look.addView(text("Previzualizare", 13f, th.sub).apply { setPadding(0, dp(12), 0, dp(6)) })
+        preview = FrameLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF2B3A55.toInt(), 0xFF6B4E71.toInt())).apply { cornerRadius = 14 * d }
+            clipToOutline = true
+        }
+        look.addView(preview, LinearLayout.LayoutParams(-1, dp(420)))
+        refreshPreview()
+
+        slider(look, "Mărimea textului", "favSize", 22, 12, 40, "sp")
+        slider(look, "Mărimea iconițelor (0 = fără)", "iconSize", 36, 0, 72, "dp")
+        slider(look, "Distanța dintre aplicații", "favSpacing", 10, 0, 32, "dp")
+        slider(look, "Poziția listei (sus → centru → jos)", "favAlign", 100, 0, 100, "%")
+        slider(look, "Marginea din stânga", "sidePad", 20, 0, 96, "dp")
+        slider(look, "Mărimea ceasului (0 = ascuns)", "clockSize", 64, 0, 110, "sp")
+        look.addView(text("Grosimea literelor", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        val wsel = lp.getInt("favWeight", 1)
+        chips(look, listOf("Subțire", "Normal", "Gros").mapIndexed { i, n -> n to (i == wsel) }) { lp.edit().putInt("favWeight", it).apply(); build() }
+        switch(look, "Data sub ceas", "showDate", true, R.drawable.lc_history) { refreshPreview() }
+        switch(look, "Literele pe ecranul principal", "lettersHome", true, R.drawable.lc_sliders_horizontal,
+            { if (it) "Se văd mereu pe margine" else "Ascunse pe ecranul principal; apar când atingi marginea sau în listă" })
         look.addView(text("Temă (panouri, liste, Tandem)", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
         val ti = Themes.index(this)
         chips(look, Themes.all.mapIndexed { i, p -> p.name to (i == ti) }) { Themes.set(this, it); recreate() }

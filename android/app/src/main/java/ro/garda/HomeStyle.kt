@@ -1,0 +1,33 @@
+package ro.garda
+
+import android.content.Context
+import android.graphics.Typeface
+
+/** Aspectul ecranului principal: toate valorile reglabile din setări, cu cele implicite. */
+class HomeStyle(ctx: Context) {
+    private val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+
+    val textSize = p.getInt("favSize", 22)          // sp
+    val iconSize = p.getInt("iconSize", 36)         // dp, 0 = fără iconițe
+    val spacing = p.getInt("favSpacing", 10)        // dp deasupra și dedesubt de fiecare rând
+    val align = p.getInt("favAlign", 100)           // 0 = sus, 50 = centru, 100 = jos
+    val side = p.getInt("sidePad", 20)              // dp marginea din stânga
+    val weight = p.getInt("favWeight", 1)           // 0 subțire, 1 normal, 2 gros
+    val clockSize = p.getInt("clockSize", 64)       // sp, 0 = ascuns
+    val showDate = p.getBoolean("showDate", true)
+    val lettersOnHome = p.getBoolean("lettersHome", true)
+    val usableTop = p.getInt("usableTop", 0)        // % de sus ignorat (ecran stricat sus)
+    val reach = p.getBoolean("reach", false)        // trage în jos ca să cobori ecranul
+    val reachSnap = p.getBoolean("reachSnap", false) // revine la ridicarea degetului
+
+    fun typeface(): Typeface = Typeface.create(
+        when (weight) { 0 -> "sans-serif-light"; 2 -> "sans-serif-medium"; else -> "sans-serif" }, Typeface.NORMAL
+    )
+
+    /** Câți pixeli de sus nu se folosesc. */
+    fun topOffsetPx(screenH: Int) = screenH * usableTop / 100
+
+    companion object {
+        fun topOffsetPx(ctx: Context) = HomeStyle(ctx).topOffsetPx(ctx.resources.displayMetrics.heightPixels)
+    }
+}

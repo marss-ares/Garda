@@ -17,6 +17,9 @@ import kotlin.math.exp
 class AlphabetBar(ctx: Context) : View(ctx) {
     var letters: List<String> = emptyList()
         set(v) { field = v; invalidate() }
+    /** Literele se văd și când nu le atingi (altfel apar doar la atingere). */
+    var idleVisible = true
+        set(v) { field = v; invalidate() }
     var color = 0xFFECECEC.toInt()
     var accent = 0xFFA8B0BC.toInt()
 
@@ -35,8 +38,10 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     private val loc = IntArray(2)
 
     /** Zona verticală pe care stau literele (70% din înălțime, centrat). */
-    private fun top() = height * 0.15f
-    private fun span() = height * 0.70f
+    // zona literelor: între marginile (padding) barei, cu puțin spațiu sus și jos
+    private fun inner() = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(1f)
+    private fun top() = paddingTop + inner() * 0.06f
+    private fun span() = inner() * 0.88f
     private fun step() = if (letters.isEmpty()) 0f else span() / letters.size
 
     private fun indexAt(y: Float): Int {
@@ -46,6 +51,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         if (letters.isEmpty()) return
+        if (!touching && !idleVisible) return
         val st = step()
         val base = minOf(10 * d, st * 0.75f)
         for ((i, l) in letters.withIndex()) {

@@ -137,15 +137,38 @@ object AppRepo {
     }
 
     /** Literele care au aplicații, în ordine. */
-    fun letters(): List<String> {
-        val l = apps.map { it.letter }.distinct()
+    // ---------------- aplicații ascunse (nu apar în listă / căutare, dar se văd în setări)
+
+    @Volatile private var hiddenCache: Set<String> = emptySet()
+
+    fun hidden(ctx: Context): Set<String> {
+        hiddenCache = prefs(ctx).getString("hidden", "")!!.split('\n').filter { it.isNotBlank() }.toSet()
+        return hiddenCache
+    }
+
+    fun setHidden(ctx: Context, a: AppEntry, hide: Boolean) {
+        val h = hidden(ctx).toMutableSet()
+        if (hide) h += a.key else h -= a.key
+        prefs(ctx).edit().putString("hidden", h.joinToString("\n")).apply()
+        hiddenCache = h
+        if (hide) setFavorites(ctx, favoriteKeys(ctx) - a.key)
+    }
+
+    /** Aplicațiile din listă (fără cele ascunse). */
+    fun visible(ctx: Context): List<AppEntry> {
+        val h = hidden(ctx)
+        return if (h.isEmpty()) apps else apps.filter { it.key !in h }
+    }
+
+    fun letters(ctx: Context): List<String> {
+        val l = visible(ctx).map { it.letter }.distinct()
         return l.filter { it != "#" } + l.filter { it == "#" }
     }
 
-    fun search(q: String): List<AppEntry> {
+    fun search(ctx: Context, q: String): List<AppEntry> {
         val n = norm(q)
         if (n.isEmpty()) return emptyList()
-        return apps.filter { norm(it.label).contains(n) }
+        return visible(ctx).filter { norm(it.label).contains(n) }
             .sortedBy { if (norm(it.label).startsWith(n)) 0 else 1 }
     }
 

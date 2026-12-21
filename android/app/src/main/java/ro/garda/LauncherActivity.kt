@@ -45,6 +45,12 @@ class LauncherActivity : Activity() {
     private fun dp(v: Int) = (v * d).toInt()
 
     private lateinit var root: GestureFrame
+    private lateinit var topSpace: View
+    private lateinit var bottomSpace: View
+    private lateinit var favScroll: ScrollView
+    private var style: HomeStyle? = null
+    private var insetTop = 0
+    private var insetBot = 0
     private lateinit var quick: LinearLayout
     private lateinit var scrim: View
     private lateinit var actionBtn: ImageView
@@ -125,6 +131,7 @@ class LauncherActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        resetReach()
         runCatching { unregisterReceiver(tick) }
     }
 
@@ -133,6 +140,7 @@ class LauncherActivity : Activity() {
         super.onNewIntent(intent)
         closeDrawer()
         if (this::quick.isInitialized) closeQuick()
+        resetReach()
         handleIntent(intent)
     }
 
@@ -153,6 +161,7 @@ class LauncherActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            home.translationY != 0f -> resetReach()
             quick.visibility == View.VISIBLE -> closeQuick()
             drawer.visibility == View.VISIBLE -> closeDrawer()
         }
@@ -180,6 +189,13 @@ class LauncherActivity : Activity() {
             // glisare de la stânga la dreapta pe ecranul principal: setările rapide
             onSwipeRight = { if (drawer.visibility != View.VISIBLE && quick.visibility != View.VISIBLE) openQuick() }
             onSwipeLeft = { if (quick.visibility == View.VISIBLE) closeQuick() }
+            // ecran stricat sus: tragi în jos și tot ecranul principal coboară după deget
+            canPull = {
+                (style ?: HomeStyle(this@LauncherActivity)).reach && drawer.visibility != View.VISIBLE &&
+                    quick.visibility != View.VISIBLE && !favScroll.canScrollVertically(-1)
+            }
+            onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f) }
+            onPullEnd = { dy -> pullEnd(dy) }
         }
 
         home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(40), dp(8)) }
@@ -200,9 +216,11 @@ class LauncherActivity : Activity() {
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(widgets, LinearLayout.LayoutParams(-1, -2))
-        col.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        topSpace = View(this); bottomSpace = View(this)
+        col.addView(topSpace, LinearLayout.LayoutParams(-1, 0, 1f))
         col.addView(favList, LinearLayout.LayoutParams(-1, -2))
-        val favScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(col) }
+        col.addView(bottomSpace, LinearLayout.LayoutParams(-1, 0, 0.001f))
+        favScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(col) }
         home.addView(favScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // jos: setări + Tandem
@@ -224,7 +242,7 @@ class LauncherActivity : Activity() {
         drawer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // peste imaginea de fundal, întunecată, ca lista să se citească bine
-            setBackgroundColor(if (android.os.Build.VERSION.SDK_INT >= 31) 0xD90C0D0F.toInt() else 0xF50C0D0F.toInt())
+            setBackgroundColor(0xE60C0D0F.toInt())
             setPadding(dp(16), dp(12), dp(40), 0)
             visibility = View.GONE
             isClickable = true
@@ -310,14 +328,38 @@ class LauncherActivity : Activity() {
             val top = ins.systemWindowInsetTop
             @Suppress("DEPRECATION")
             val bot = ins.systemWindowInsetBottom
-            home.setPadding(dp(20), top + dp(16), dp(40), bot + dp(10))
-            quick.setPadding(dp(20), top + dp(20), dp(20), bot + dp(20))
-            drawer.setPadding(dp(16), top + dp(12), dp(40), bot)
+            insetTop = top; insetBot = bot
+            applyInsets()
             (fab.layoutParams as FrameLayout.LayoutParams).bottomMargin = bot + dp(24)
-            bar.setPadding(0, top, 0, bot)
+
             ins
         }
         setContentView(root)
+    }
+
+    private val reachReset = Runnable { resetReach() }
+
+    private fun pullEnd(dy: Float) {
+        val st = style ?: HomeStyle(this)
+        if (st.reachSnap || dy < dp(60)) { resetReach(); return }
+        // rămâne coborât, ca să poți atinge ce era sus; revine singur după 10 s sau la orice atingere a unei aplicații
+        root.postDelayed(reachReset, 10_000)
+    }
+
+    private fun resetReach() {
+        root.removeCallbacks(reachReset)
+        if (this::home.isInitialized && home.translationY != 0f) home.animate().translationY(0f).setDuration(220).start()
+    }
+
+    /** Marginile ecranului + zona de sus ignorată (ecran stricat sus) + marginea aleasă. */
+    private fun applyInsets() {
+        val st = style ?: HomeStyle(this)
+        val off = st.topOffsetPx(root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels)
+        home.setPadding(dp(st.side), insetTop + off + dp(16), dp(40), insetBot + dp(10))
+        quick.setPadding(dp(20), insetTop + off + dp(20), dp(20), insetBot + dp(20))
+        quick.gravity = if (off > 0) Gravity.BOTTOM else Gravity.TOP
+        drawer.setPadding(dp(16), insetTop + off + dp(12), dp(40), insetBot)
+        bar.setPadding(0, insetTop + off, 0, insetBot)
     }
 
     private fun tinted(res: Int, color: Int) = resources.getDrawable(res, theme).mutate().apply {
@@ -338,12 +380,21 @@ class LauncherActivity : Activity() {
 
     private fun rebuild() {
         if (!this::favList.isInitialized) return
-        bar.letters = AppRepo.letters()
+        bar.letters = AppRepo.letters(this)
         adapter.reload()
 
         favList.removeAllViews()
-        val size = prefs.getInt("favSize", 22).toFloat()
-        val icons = prefs.getBoolean("showIcons", true)
+        val st = HomeStyle(this).also { style = it }
+        applyInsets()
+        (topSpace.layoutParams as LinearLayout.LayoutParams).weight = st.align.toFloat().coerceAtLeast(0.001f)
+        (bottomSpace.layoutParams as LinearLayout.LayoutParams).weight = (100 - st.align).toFloat().coerceAtLeast(0.001f)
+        topSpace.requestLayout()
+        clock.visibility = if (st.clockSize > 0) View.VISIBLE else View.GONE
+        clock.textSize = st.clockSize.toFloat().coerceAtLeast(1f)
+        date.visibility = if (st.showDate) View.VISIBLE else View.GONE
+        bar.idleVisible = st.lettersOnHome || drawer.visibility == View.VISIBLE
+        val size = st.textSize.toFloat()
+        val icons = st.iconSize > 0
         val favs = AppRepo.favorites(this)
         if (favs.isEmpty()) {
             favList.addView(tv("Nicio aplicație favorită.\nTrage cu degetul pe marginea din dreapta și ține apăsat pe o aplicație ca s-o adaugi.", 15f, subOnWall)
@@ -381,16 +432,18 @@ class LauncherActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            val sp = dp((style ?: HomeStyle(this@LauncherActivity)).spacing)
+            setPadding(dp(8), sp, dp(8), sp)
             background = pressable(16)
             setOnClickListener { launch(a, it) }
             setOnLongClickListener { appMenu(it, a, fav); true }
         }
-        if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp((size * 1.45f).toInt()), dp((size * 1.45f).toInt())).apply { marginEnd = dp(18) })
+        val isz = (style ?: HomeStyle(this)).iconSize
+        if (icons) row.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(isz), dp(isz)).apply { marginEnd = dp(18) })
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         nameRow.addView(tv(a.label, size, textOnWall).apply {
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL); letterSpacing = 0.01f
+            typeface = (style ?: HomeStyle(this@LauncherActivity)).typeface(); letterSpacing = 0.01f
             isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
         })
         // notificările aplicației, direct în listă
@@ -459,8 +512,9 @@ class LauncherActivity : Activity() {
 
     private fun rebuildFavoritesOnly() {
         favList.removeAllViews()
-        val size = prefs.getInt("favSize", 22).toFloat()
-        val icons = prefs.getBoolean("showIcons", true)
+        val st = style ?: HomeStyle(this)
+        val size = st.textSize.toFloat()
+        val icons = st.iconSize > 0
         for (a in AppRepo.favorites(this)) favList.addView(appRow(a, size, icons, true))
     }
 
@@ -646,6 +700,7 @@ class LauncherActivity : Activity() {
             item(R.drawable.lc_arrow_up, "Mută mai sus") { AppRepo.moveFavorite(this, a, -1) }
             item(R.drawable.lc_arrow_down, "Mută mai jos") { AppRepo.moveFavorite(this, a, +1) }
         }
+        item(R.drawable.lc_eye_off, "Ascunde din listă") { AppRepo.setHidden(this, a, true) }
         item(R.drawable.lc_info, "Info aplicație") { AppRepo.openInfo(this, a) }
         item(R.drawable.lc_trash_2, "Dezinstalează", true) {
             startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
@@ -786,7 +841,7 @@ class LauncherActivity : Activity() {
     private val rowH get() = dp(48)
 
     private fun showPanel(letter: String, fingerY: Float) {
-        panelApps = AppRepo.apps.filter { it.letter == letter }
+        panelApps = AppRepo.visible(this).filter { it.letter == letter }
         panel.removeAllViews()
         panel.addView(TextView(this).apply {
             text = letter; textSize = 13f; setTextColor(th.sub); setPadding(dp(10), dp(4), 0, dp(4))
@@ -857,7 +912,9 @@ class LauncherActivity : Activity() {
             drawer.alpha = 0f; drawer.translationY = 24 * d
             drawer.animate().alpha(1f).translationY(0f).setDuration(180).start()
         }
-        blurHome(true)
+        // în listă nu se vede deloc ecranul principal în spate (doar imaginea de fundal)
+        home.visibility = View.INVISIBLE
+        bar.idleVisible = true
         drawer.visibility = View.VISIBLE
         fab.visibility = View.VISIBLE
         search.setText("")
@@ -873,6 +930,8 @@ class LauncherActivity : Activity() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
         drawer.visibility = View.GONE
         fab.visibility = View.GONE
+        home.visibility = View.VISIBLE
+        bar.idleVisible = (style ?: HomeStyle(this)).lettersOnHome
         if (!this::quick.isInitialized || quick.visibility != View.VISIBLE) blurHome(false)
         panel.visibility = View.GONE
         adapter.setActive(null)
@@ -891,12 +950,12 @@ class LauncherActivity : Activity() {
             items = if (q.isBlank()) {
                 val out = mutableListOf<Any>()
                 var last = ""
-                for (a in AppRepo.apps) {
+                for (a in AppRepo.visible(this@LauncherActivity)) {
                     if (a.letter != last) { out += a.letter; last = a.letter }
                     out += a
                 }
                 out
-            } else AppRepo.search(q)
+            } else AppRepo.search(this@LauncherActivity, q)
             notifyDataSetChanged()
         }
 
