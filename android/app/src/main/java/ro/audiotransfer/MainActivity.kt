@@ -455,11 +455,7 @@ class MainActivity : Activity() {
 
     private fun clipToPc() {
         val c = Engine.control ?: return toast("Conectează-te mai întâi")
-        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (t.isNullOrEmpty()) return toast("Clipboard-ul telefonului e gol")
-        c.sendClipboard(t)
-        toast("📋 Trimis la PC")
+        toast(ClipUtil.sendPhoneClipboard(this, c))
     }
 
     private fun connect() {

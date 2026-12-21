@@ -37,7 +37,8 @@ Cadru: `[u32 lungime BE = 1 + payload][tip u8][payload]`
 | 0x10 | TEXT | telefon → PC | text UTF-8 de scris |
 | 0x11 | KEY | telefon → PC | `modificatori u8`, `cod u8`, opțional un caracter UTF-8 (când cod = 0, pentru combinații de tipul Ctrl+C) |
 | 0x20 | CLIP_SET | ambele | text UTF-8 pentru clipboard-ul celuilalt |
-| 0x21 | CLIP_GET | telefon → PC | cere clipboard-ul PC-ului, care răspunde cu CLIP_SET |
+| 0x21 | CLIP_GET | telefon → PC | cere clipboard-ul PC-ului, care răspunde cu CLIP_SET sau CLIP_IMAGE |
+| 0x22 | CLIP_IMAGE | ambele | `lungime mime u8`, mime (ex. `image/png`), apoi octeții fișierului imagine |
 
 Modificatori: 1 = Ctrl, 2 = Shift, 4 = Alt, 8 = Super/Win.
 

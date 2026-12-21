@@ -16,16 +16,8 @@ class ClipSendActivity : Activity() {
         if (!hasFocus || done) return
         done = true
         val ctl = Engine.control
-        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        when {
-            ctl == null -> Toast.makeText(this, "Nu ești conectat la PC", Toast.LENGTH_SHORT).show()
-            t.isNullOrEmpty() -> Toast.makeText(this, "Clipboard-ul telefonului e gol", Toast.LENGTH_SHORT).show()
-            else -> {
-                ctl.sendClipboard(t)
-                Toast.makeText(this, "📋 Trimis la ${Engine.pcLabel(this)}", Toast.LENGTH_SHORT).show()
-            }
-        }
+        val msg = if (ctl == null) "Nu ești conectat la PC" else ClipUtil.sendPhoneClipboard(this, ctl)
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         finish()
         overridePendingTransition(0, 0)
     }

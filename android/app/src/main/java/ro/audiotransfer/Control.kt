@@ -26,6 +26,7 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
         const val C_KEY = 0x11
         const val C_CLIP_SET = 0x20
         const val C_CLIP_GET = 0x21
+        const val C_CLIP_IMAGE = 0x22
 
         // coduri speciale (trebuie să fie identice cu linux/src/input.rs)
         const val K_BACKSPACE = 1
@@ -89,6 +90,10 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
     fun combo(mods: Int, ch: Char) = queue.offer(frame(C_KEY, byteArrayOf(mods.toByte(), 0) + ch.toString().toByteArray()))
     fun sendClipboard(s: String) = queue.offer(frame(C_CLIP_SET, s.toByteArray()))
     fun requestClipboard() = queue.offer(frame(C_CLIP_GET))
+    fun sendImage(mime: String, data: ByteArray) {
+        val m = mime.toByteArray()
+        queue.offer(frame(C_CLIP_IMAGE, byteArrayOf(m.size.toByte()) + m + data))
+    }
 
     private fun loop() {
         while (running) {
@@ -143,12 +148,26 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
             val inp = DataInputStream(s.getInputStream())
             while (running) {
                 val len = inp.readInt()
-                if (len <= 0 || len > 8 * 1024 * 1024) break
+                if (len <= 0 || len > 48 * 1024 * 1024) break
                 val body = ByteArray(len)
                 inp.readFully(body)
                 when (body[0].toInt()) {
+                    C_CLIP_IMAGE -> if (len > 2) {
+                        val ml = body[1].toInt() and 0xff
+                        if (len > 2 + ml) {
+                            val mime = String(body, 2, ml)
+                            val data = body.copyOfRange(2 + ml, len)
+                            val msg = runCatching { ClipUtil.receiveImage(ctx, mime, data) }
+                                .getOrElse { "Nu pot primi imaginea: ${it.message}" }
+                            main.post { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
+                        }
+                    }
                     C_CLIP_SET -> {
                         val text = String(body, 1, len - 1)
+                        if (text.isEmpty()) {
+                            main.post { Toast.makeText(ctx, "Clipboard-ul PC-ului e gol", Toast.LENGTH_SHORT).show() }
+                            continue
+                        }
                         main.post {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("PC", text))

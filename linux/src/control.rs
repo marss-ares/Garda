@@ -19,8 +19,10 @@ pub const C_TEXT: u8 = 0x10;
 pub const C_KEY: u8 = 0x11;
 pub const C_CLIP_SET: u8 = 0x20;
 pub const C_CLIP_GET: u8 = 0x21;
+/// imagine: [lungime mime u8][mime][octeții fișierului]
+pub const C_CLIP_IMAGE: u8 = 0x22;
 
-const MAX_FRAME: usize = 4 * 1024 * 1024;
+const MAX_FRAME: usize = 48 * 1024 * 1024;
 
 pub struct Conn {
     pub addr: SocketAddr,
@@ -129,9 +131,17 @@ impl Control {
                     self.clip.set(text);
                 }
                 C_CLIP_GET => {
-                    let text = self.clip.get().unwrap_or_default();
-                    let _ = conn.send(C_CLIP_SET, text.as_bytes());
-                    log(format!("📋 Clipboard trimis la telefon ({} caractere)", text.chars().count()));
+                    log(self.send_clip_to(conn));
+                }
+                C_CLIP_IMAGE if !p.is_empty() => {
+                    let ml = p[0] as usize;
+                    if p.len() > 1 + ml {
+                        let mime = String::from_utf8_lossy(&p[1..1 + ml]).to_string();
+                        let data = p[1 + ml..].to_vec();
+                        log(format!("🖼 Imagine primită de la telefon ({mime}, {} KB)", data.len() / 1024));
+                        *self.last_clip_in.lock().unwrap() = format!("[imagine {mime}, {} KB]", data.len() / 1024);
+                        self.clip.set_image(mime, data);
+                    }
                 }
                 _ => {}
             }
@@ -139,10 +149,33 @@ impl Control {
     }
 
     /// Trimite clipboard-ul PC-ului la toate telefoanele conectate.
+    /// Trimite clipboard-ul PC-ului (text sau imagine) la un telefon. Întoarce mesajul pentru jurnal.
+    fn send_clip_to(&self, conn: &Conn) -> String {
+        match self.clip.get_any() {
+            Some(crate::clip::Content::Image { mime, data }) => {
+                let mut p = vec![mime.len() as u8];
+                p.extend_from_slice(mime.as_bytes());
+                p.extend_from_slice(&data);
+                let _ = conn.send(C_CLIP_IMAGE, &p);
+                format!("🖼 Imagine trimisă la telefon ({mime}, {} KB)", data.len() / 1024)
+            }
+            Some(crate::clip::Content::Text(t)) => {
+                let _ = conn.send(C_CLIP_SET, t.as_bytes());
+                format!("📋 Clipboard trimis la telefon ({} caractere)", t.chars().count())
+            }
+            None => {
+                let _ = conn.send(C_CLIP_SET, b"");
+                "📋 Clipboard-ul PC-ului e gol".into()
+            }
+        }
+    }
+
     pub fn push_clipboard(&self) -> usize {
-        let text = self.clip.get().unwrap_or_default();
         let conns = self.conns.lock().unwrap().clone();
-        conns.iter().filter(|c| c.send(C_CLIP_SET, text.as_bytes()).is_ok()).count()
+        for c in &conns {
+            let _ = self.send_clip_to(c);
+        }
+        conns.len()
     }
 
     pub fn reload_keyboard(&self) {

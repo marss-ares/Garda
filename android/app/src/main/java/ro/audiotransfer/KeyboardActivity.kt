@@ -237,14 +237,7 @@ class KeyboardActivity : Activity() {
 
     private fun sendClipboard() {
         val c = ctl ?: return notConnected()
-        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (t.isNullOrEmpty()) {
-            Toast.makeText(this, "Clipboard-ul telefonului e gol", Toast.LENGTH_SHORT).show()
-            return
-        }
-        c.sendClipboard(t)
-        Toast.makeText(this, "📋 Trimis la PC", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, ClipUtil.sendPhoneClipboard(this, c), Toast.LENGTH_SHORT).show()
     }
 
     // ------------------------------------------------------------ sincronizarea cu PC-ul

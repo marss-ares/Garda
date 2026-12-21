@@ -420,6 +420,7 @@ dependencies = [
  "libpulse-binding",
  "libpulse-simple-binding",
  "opus",
+ "png",
 ]
 
 [[package]]
