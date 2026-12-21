@@ -46,8 +46,17 @@ class KeyboardActivity : Activity() {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(6)) }
-        status = TextView(this).apply { textSize = 13f; alpha = 0.8f }
+        window.statusBarColor = Color.parseColor("#0E1014")
+        window.navigationBarColor = Color.parseColor("#0E1014")
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(14), dp(12), dp(6))
+            setBackgroundColor(Color.parseColor("#0E1014"))
+        }
+        root.addView(TextView(this).apply {
+            text = "⌨  Tastatură PC"; textSize = 22f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        status = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#9AA0AA")); setPadding(0, dp(2), 0, 0) }
         root.addView(status)
 
         echo = TextView(this).apply {
@@ -55,7 +64,9 @@ class KeyboardActivity : Activity() {
             typeface = Typeface.MONOSPACE
             gravity = Gravity.BOTTOM
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply { cornerRadius = 16 * d; setColor(Color.parseColor("#22FFFFFF")) }
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#6B717C"))
+            background = GradientDrawable().apply { cornerRadius = 22 * d; setColor(Color.parseColor("#181B22")) }
             hint = "Atinge aici și scrie. Textul apare direct pe PC, în fereastra activă."
         }
         input = RemoteInput(this).apply { addView(echo, LinearLayout.LayoutParams(-1, -1)) }
@@ -96,6 +107,7 @@ class KeyboardActivity : Activity() {
 
         val sw = Switch(this).apply {
             text = "Sugestii tastatură (corectură, swipe)"
+            setTextColor(Color.parseColor("#9AA0AA"))
             textSize = 13f
             isChecked = prefs.getBoolean("kbSuggest", false)
             setOnCheckedChangeListener { _, on ->
@@ -142,15 +154,24 @@ class KeyboardActivity : Activity() {
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     private fun scroll(v: View) = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(v) }
     private fun key(parent: LinearLayout, label: String, onClick: () -> Unit): Button {
+        val d = resources.displayMetrics.density
         val b = Button(this).apply {
             text = label
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            stateListAnimator = null
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.parseColor("#33FFFFFF")),
+                GradientDrawable().apply { cornerRadius = 12 * d; setColor(Color.parseColor("#222631")) }, null
+            )
             minWidth = 0; minimumWidth = 0
             setPadding((14 * resources.displayMetrics.density).toInt(), 0, (14 * resources.displayMetrics.density).toInt(), 0)
             isFocusable = false // ca tastatura telefonului să rămână deschisă
             setOnClickListener { onClick() }
         }
-        parent.addView(b)
+        parent.addView(b, LinearLayout.LayoutParams(-2, (44 * d).toInt()).apply {
+            marginEnd = (6 * d).toInt(); topMargin = (6 * d).toInt()
+        })
         return b
     }
 

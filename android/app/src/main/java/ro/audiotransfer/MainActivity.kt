@@ -3,9 +3,15 @@ package ro.audiotransfer
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -13,11 +19,9 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
@@ -26,32 +30,55 @@ import android.widget.Toast
 
 /** Ecranul principal. Interfața e construită din cod ca să fie totul într-un singur loc. */
 class MainActivity : Activity() {
+    // ---- culori
+    private val cBg = Color.parseColor("#0E1014")
+    private val cCard = Color.parseColor("#181B22")
+    private val cTile = Color.parseColor("#222631")
+    private val cAccent = Color.parseColor("#5B8CFF")
+    private val cGreen = Color.parseColor("#34C759")
+    private val cAmber = Color.parseColor("#FFB020")
+    private val cRed = Color.parseColor("#FF5A5F")
+    private val cGray = Color.parseColor("#8A8F98")
+    private val cSub = Color.parseColor("#9AA0AA")
+
     private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
     private val ui = Handler(Looper.getMainLooper())
 
+    private lateinit var dot: TextView
+    private lateinit var stTitle: TextView
+    private lateinit var stSub: TextView
+    private lateinit var btnConnect: TextView
+    private lateinit var pcBox: LinearLayout
     private lateinit var ip: EditText
-    private lateinit var swSpeaker: Switch
-    private lateinit var swMic: Switch
-    private lateinit var swAuto: Switch
+    private lateinit var tileSpeaker: Tile
+    private lateinit var tileMic: Tile
+    private lateinit var presetChips: List<Pair<Int, TextView>>
     private lateinit var bufLabel: TextView
     private lateinit var bufBar: SeekBar
-    private lateinit var codecGroup: RadioGroup
+    private lateinit var details: TextView
+    private lateinit var advanced: LinearLayout
+    private lateinit var codecChips: List<Pair<Int, TextView>>
+    private lateinit var frameChips: List<Pair<Int, TextView>>
     private lateinit var brLabel: TextView
     private lateinit var brBar: SeekBar
-    private lateinit var frameGroup: RadioGroup
-    private lateinit var btnConnect: Button
-    private lateinit var status: TextView
+    private lateinit var swAuto: Switch
 
-    private val frames = intArrayOf(25, 50, 100, 200)
+    private var speaker = true
+    private var mic = false
+    private var micCodec = Protocol.CODEC_OPUS
+    private var micFrame = 50
+
     private val bitrates = intArrayOf(16, 24, 32, 48, 64, 96, 128, 160, 192, 256)
+    private val presets = listOf(Triple("⚡", "Minimă", 15), Triple("⚖", "Normală", 40), Triple("📶", "Stabilă", 100))
 
     private var pendingConnect = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = cBg
+        window.navigationBarColor = cBg
         buildUi()
         load()
-        // IP-ul se salvează imediat ce e scris
         ip.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) {
                 prefs.edit().putString("ip", e.toString().trim()).apply()
@@ -81,165 +108,305 @@ class MainActivity : Activity() {
         }
     }
 
-    // ------------------------------------------------------------------ UI
+    // ------------------------------------------------------------------ piese de UI
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun LinearLayout.title(t: String) = addView(TextView(context).apply {
-        text = t
-        textSize = 18f
-        setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(20), 0, dp(6))
-    })
+    private fun round(color: Int, radiusDp: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp).toFloat()
+        stroke?.let { setStroke(dp(1), it) }
+    }
 
-    private fun LinearLayout.hint(t: String) = addView(TextView(context).apply {
-        text = t
-        textSize = 12f
-        alpha = 0.7f
-    })
+    private fun clickable(color: Int, radiusDp: Int, stroke: Int? = null) =
+        RippleDrawable(ColorStateList.valueOf(Color.parseColor("#33FFFFFF")), round(color, radiusDp, stroke), round(Color.WHITE, radiusDp))
+
+    private fun text(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun card(parent: LinearLayout, top: Int = 12): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(cCard, 22)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
+        return c
+    }
+
+    private fun sectionTitle(parent: LinearLayout, s: String) =
+        parent.addView(text(s, 13f, cSub, true).apply { setPadding(dp(4), dp(18), 0, dp(2)); letterSpacing = 0.05f })
+
+    /** Tile pătrățos: emoji mare + titlu + subtitlu. */
+    inner class Tile(parent: LinearLayout, emoji: String, title: String, private val sub: String, onClick: () -> Unit) {
+        val view = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setOnClickListener { onClick() }
+        }
+        private val e = text(emoji, 24f)
+        private val t = text(title, 15f, Color.WHITE, true).apply { setPadding(0, dp(6), 0, 0) }
+        private val s = text(sub, 12f, cSub)
+
+        init {
+            view.addView(e); view.addView(t); view.addView(s)
+            parent.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+            setActive(false)
+        }
+
+        fun setActive(on: Boolean, subText: String? = null) {
+            view.background = clickable(if (on) Color.parseColor("#233457") else cTile, 18, if (on) cAccent else null)
+            s.text = subText ?: sub
+            s.setTextColor(if (on) Color.parseColor("#BFD0FF") else cSub)
+        }
+    }
+
+    private fun row(parent: LinearLayout, top: Int = 8) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top); marginStart = -dp(4); marginEnd = -dp(4) })
+    }
+
+    private fun chip(parent: LinearLayout, label: String, onClick: () -> Unit) = text(label, 14f).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        setOnClickListener { onClick() }
+        parent.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+    }
+
+    private fun setChip(v: TextView, on: Boolean) {
+        v.background = clickable(if (on) Color.parseColor("#233457") else cTile, 14, if (on) cAccent else null)
+        v.setTextColor(if (on) Color.WHITE else cSub)
+    }
+
+    private fun slider(max: Int, onChange: (Int) -> Unit, onStop: () -> Unit = {}) = SeekBar(this).apply {
+        this.max = max
+        progressTintList = ColorStateList.valueOf(cAccent)
+        thumbTintList = ColorStateList.valueOf(cAccent)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = onChange(p)
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) = onStop()
+        })
+    }
+
+    /** Antet care deschide/închide o secțiune. */
+    private fun collapsible(parent: LinearLayout, title: String, startOpen: Boolean, key: String): LinearLayout {
+        val c = card(parent)
+        val head = text("", 15f, Color.WHITE, true)
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
+        fun upd() { head.text = (if (body.visibility == View.VISIBLE) "▾  " else "▸  ") + title }
+        body.visibility = if (prefs.getBoolean(key, startOpen)) View.VISIBLE else View.GONE
+        head.setOnClickListener {
+            body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            prefs.edit().putBoolean(key, body.visibility == View.VISIBLE).apply()
+            upd()
+        }
+        upd()
+        c.addView(head)
+        c.addView(body)
+        return body
+    }
+
+    // ------------------------------------------------------------------ ecranul
 
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(32))
+            setPadding(dp(16), dp(20), dp(16), dp(32))
         }
-        root.addView(TextView(this).apply { text = "AudioTransfer"; textSize = 26f; setTypeface(typeface, Typeface.BOLD) })
 
-        root.title("PC")
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        root.addView(text("AudioTransfer", 26f, Color.WHITE, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
+
+        // ---- cardul de stare
+        val hero = card(root, 8)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        dot = text("●", 18f, cGray)
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        stTitle = text("Deconectat", 20f, Color.WHITE, true)
+        stSub = text("", 13f, cSub)
+        titles.addView(stTitle); titles.addView(stSub)
+        head.addView(dot); head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        hero.addView(head)
+
+        pcBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         ip = EditText(this).apply {
-            hint = "IP-ul PC-ului, ex. 192.168.1.10"
+            hint = "IP-ul PC-ului"
+            setHintTextColor(cGray)
+            setTextColor(Color.WHITE)
+            textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
+            background = round(cTile, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        row.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(Button(this).apply { text = "Caută"; setOnClickListener { discover() } })
-        row.addView(Button(this).apply { text = "Recente"; setOnClickListener { showRecent() } })
-        root.addView(row)
+        pcBox.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
+        fun iconBtn(label: String, f: () -> Unit) = pcBox.addView(text(label, 18f).apply {
+            gravity = Gravity.CENTER
+            background = clickable(cTile, 14)
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
+        iconBtn("🔍") { discover() }
+        iconBtn("🕘") { showRecent() }
+        hero.addView(pcBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        swSpeaker = Switch(this).apply { text = "🔊  Ascult sunetul PC-ului pe telefon"; setPadding(0, dp(8), 0, dp(8)) }
-        swMic = Switch(this).apply { text = "🎤  Trimit microfonul telefonului la PC"; setPadding(0, dp(8), 0, dp(8)) }
-        root.addView(swSpeaker)
-        root.addView(swMic)
+        btnConnect = text("Conectează", 17f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { toggle() }
+        }
+        hero.addView(btnConnect, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(14) })
+
+        // ---- ce merge prin conexiune
+        sectionTitle(root, "SUNET")
+        val r1 = row(root, 6)
+        tileSpeaker = Tile(r1, "🔊", "Sunet PC", "oprit") { speaker = !speaker; save(); applyLive() }
+        tileMic = Tile(r1, "🎤", "Microfon", "oprit") { toggleMic() }
+
+        sectionTitle(root, "ACȚIUNI")
+        val r2 = row(root, 6)
+        Tile(r2, "⌨", "Tastatură", "scrie pe PC") {
+            if (Engine.control == null) toast("Conectează-te mai întâi")
+            else startActivity(Intent(this, KeyboardActivity::class.java))
+        }
+        Tile(r2, "📋", "Trimite", "clipboard → PC") { clipToPc() }
+        Tile(r2, "📥", "Primește", "clipboard ← PC") {
+            Engine.control?.requestClipboard() ?: toast("Conectează-te mai întâi")
+        }
+
+        // ---- întârziere
+        sectionTitle(root, "ÎNTÂRZIERE")
+        val lat = card(root, 6)
+        val pr = row(lat, 0)
+        presetChips = presets.map { (e, n, ms) -> ms to chip(pr, "$e $n") { setBuffer(ms) } }
+        bufLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(12), 0, 0) }
+        lat.addView(bufLabel)
+        bufBar = slider(295, { p -> onBuffer(p + 5) }, { save() })
+        lat.addView(bufBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        lat.addView(text("Mai mic = mai rapid. Dacă se aude sacadat, alege una mai mare.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
+
+        // ---- detalii
+        details = text("", 12f, Color.parseColor("#C9CED6")).apply { typeface = Typeface.MONOSPACE }
+        collapsible(root, "📊  Detalii conexiune", false, "openDetails").addView(details)
+
+        // ---- avansate
+        advanced = collapsible(root, "⚙  Setări avansate", false, "openAdvanced")
         swAuto = Switch(this).apply {
-            text = "⚡  Conectare automată când deschid aplicația"
-            setPadding(0, dp(8), 0, dp(8))
+            text = "Conectare automată la deschidere"
+            setTextColor(Color.WHITE)
+            thumbTintList = ColorStateList.valueOf(cAccent)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
         }
+        advanced.addView(swAuto)
+        advanced.addView(text("Microfon: codec", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        val cr = row(advanced, 0)
+        codecChips = listOf(
+            Protocol.CODEC_OPUS to chip(cr, "Opus") { micCodec = Protocol.CODEC_OPUS; micSettingsChanged() },
+            Protocol.CODEC_PCM16 to chip(cr, "PCM (fără compresie)") { micCodec = Protocol.CODEC_PCM16; micSettingsChanged() },
+        )
+        brLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, 0) }
+        advanced.addView(brLabel)
+        brBar = slider(bitrates.size - 1, { p -> brLabel.text = "Microfon: bitrate Opus ${bitrates[p]} kbps" }, { micSettingsChanged() })
+        advanced.addView(brBar)
+        advanced.addView(text("Microfon: mărime pachet", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        val fr = row(advanced, 0)
+        frameChips = listOf(25, 50, 100, 200).map { f -> f to chip(fr, "${f / 10f} ms") { micFrame = f; micSettingsChanged() } }
+        advanced.addView(text("Codecul și mărimea pachetului pentru sunetul PC-ului se aleg în aplicația de pe PC.", 12f, cSub)
+            .apply { setPadding(dp(4), dp(14), 0, 0) })
 
-        root.addView(swAuto)
-
-        btnConnect = Button(this).apply { textSize = 18f; setOnClickListener { toggle() } }
-        root.addView(btnConnect, LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(8) })
-
-        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun tool(label: String, f: () -> Unit) = tools.addView(Button(this).apply {
-            text = label; isAllCaps = false; setOnClickListener { f() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        tool("⌨ Tastatură") {
-            if (Engine.control == null) Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
-            else startActivity(android.content.Intent(this, KeyboardActivity::class.java))
-        }
-        tool("📋 → PC") { clipToPc() }
-        tool("PC → 📋") {
-            Engine.control?.requestClipboard() ?: Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
-        }
-        root.addView(tools)
-
-        status = TextView(this).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(12), 0, 0) }
-        root.addView(status)
-
-        root.title("Redare (sunet PC)")
-        bufLabel = TextView(this)
-        root.addView(bufLabel)
-        bufBar = SeekBar(this).apply { max = 295 } // 5..300 ms
-        bufBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                val ms = p + 5
-                bufLabel.text = "Buffer: $ms ms"
-                Engine.current?.cfg?.bufferMs = ms // se aplică imediat
-            }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) = save()
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(cBg)
+            addView(root, ViewGroup.LayoutParams(-1, -2))
         })
-        root.addView(bufBar)
-        root.hint("Mai mic = întârziere mai mică. Dacă sunetul se aude sacadat, mărește-l puțin. " +
-            "Codecul, bitrate-ul și mărimea pachetului pentru sunetul PC-ului se aleg în aplicația de pe Linux.")
-
-        root.title("Microfon (telefon → PC)")
-        codecGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        codecGroup.addView(RadioButton(this).apply { id = 100; text = "Opus" })
-        codecGroup.addView(RadioButton(this).apply { id = 101; text = "PCM (fără compresie)" })
-        codecGroup.setOnCheckedChangeListener { _, _ -> brBar.isEnabled = codecGroup.checkedRadioButtonId == 100; settingsChanged() }
-        root.addView(codecGroup)
-
-        brLabel = TextView(this)
-        root.addView(brLabel)
-        brBar = SeekBar(this).apply { max = bitrates.size - 1 }
-        brBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                brLabel.text = "Bitrate Opus: ${bitrates[p]} kbps"
-            }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) = settingsChanged()
-        })
-        root.addView(brBar)
-
-        root.addView(TextView(this).apply { text = "Mărime pachet" })
-        frameGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        frames.forEachIndexed { i, f ->
-            frameGroup.addView(RadioButton(this).apply { id = 200 + i; text = "${f / 10f} ms" })
-        }
-        frameGroup.setOnCheckedChangeListener { _, _ -> settingsChanged() }
-        root.addView(frameGroup)
-        root.hint("Pachete mai mici = întârziere mai mică, dar mai multe pachete pe secundă.")
-
-        setContentView(ScrollView(this).apply { addView(root) })
     }
+
+    // ------------------------------------------------------------------ setări
 
     private fun load() {
         ip.setText(prefs.getString("ip", ""))
-        swSpeaker.isChecked = prefs.getBoolean("speaker", true)
-        swMic.isChecked = prefs.getBoolean("mic", false)
+        speaker = prefs.getBoolean("speaker", true)
+        mic = prefs.getBoolean("mic", false)
         swAuto.isChecked = prefs.getBoolean("auto", false)
-        bufBar.progress = prefs.getInt("buffer", 40) - 5
-        codecGroup.check(if (prefs.getInt("micCodec", Protocol.CODEC_OPUS) == Protocol.CODEC_OPUS) 100 else 101)
+        micCodec = prefs.getInt("micCodec", Protocol.CODEC_OPUS)
+        micFrame = prefs.getInt("micFrame", 50)
         brBar.progress = bitrates.indexOf(prefs.getInt("micBitrate", 64)).coerceAtLeast(0)
-        frameGroup.check(200 + frames.indexOf(prefs.getInt("micFrame", 50)).coerceAtLeast(0))
-        bufLabel.text = "Buffer: ${bufBar.progress + 5} ms"
-        brLabel.text = "Bitrate Opus: ${bitrates[brBar.progress]} kbps"
+        brLabel.text = "Microfon: bitrate Opus ${bitrates[brBar.progress]} kbps"
+        bufBar.progress = prefs.getInt("buffer", 40) - 5
+        onBuffer(bufBar.progress + 5)
+        refreshChips()
     }
 
     private fun save() {
         prefs.edit()
             .putString("ip", ip.text.toString().trim())
-            .putBoolean("speaker", swSpeaker.isChecked)
-            .putBoolean("mic", swMic.isChecked)
+            .putBoolean("speaker", speaker)
+            .putBoolean("mic", mic)
             .putInt("buffer", bufBar.progress + 5)
-            .putInt("micCodec", if (codecGroup.checkedRadioButtonId == 100) Protocol.CODEC_OPUS else Protocol.CODEC_PCM16)
+            .putInt("micCodec", micCodec)
             .putInt("micBitrate", bitrates[brBar.progress])
-            .putInt("micFrame", frames[(frameGroup.checkedRadioButtonId - 200).coerceIn(0, frames.size - 1)])
+            .putInt("micFrame", micFrame)
             .apply()
+    }
+
+    private fun refreshChips() {
+        codecChips.forEach { (c, v) -> setChip(v, c == micCodec) }
+        frameChips.forEach { (f, v) -> setChip(v, f == micFrame) }
+        brBar.isEnabled = micCodec == Protocol.CODEC_OPUS
+        brBar.alpha = if (brBar.isEnabled) 1f else 0.4f
+    }
+
+    private fun setBuffer(ms: Int) {
+        bufBar.progress = ms - 5
+        onBuffer(ms)
+        save()
+    }
+
+    private fun onBuffer(ms: Int) {
+        bufLabel.text = "Buffer redare: $ms ms"
+        presetChips.forEach { (p, v) -> setChip(v, p == ms) }
+        Engine.current?.cfg?.bufferMs = ms // se aplică imediat
+    }
+
+    private fun micSettingsChanged() {
+        refreshChips()
+        save()
+        if (Engine.current != null && mic) connect()
+    }
+
+    private fun toggleMic() {
+        if (!mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingConnect = false
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+            return
+        }
+        mic = !mic
+        save()
+        applyLive()
+    }
+
+    /** Pornirea/oprirea sunetului sau a microfonului se aplică imediat, chiar dacă ești conectat. */
+    private fun applyLive() {
+        if (Engine.current != null) connect()
+        refresh()
     }
 
     private fun currentConfig() = Config(
         host = ip.text.toString().trim(),
-        speaker = swSpeaker.isChecked,
-        mic = swMic.isChecked,
-        micCodec = if (codecGroup.checkedRadioButtonId == 100) Protocol.CODEC_OPUS else Protocol.CODEC_PCM16,
+        speaker = speaker,
+        mic = mic,
+        micCodec = micCodec,
         micBitrateKbps = bitrates[brBar.progress],
-        micFrameTenthMs = frames[(frameGroup.checkedRadioButtonId - 200).coerceIn(0, frames.size - 1)],
+        micFrameTenthMs = micFrame,
         bufferMs = bufBar.progress + 5,
         name = Build.MODEL ?: "Android",
         pcName = prefs.getString("name_${ip.text.toString().trim()}", null),
     )
 
-    /** Setările microfonului cer repornirea fluxului. */
-    private fun settingsChanged() {
-        if (Engine.current != null && swMic.isChecked) connect()
-    }
-
     // ------------------------------------------------------------------ acțiuni
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun toggle() {
         if (Engine.current != null) {
@@ -251,24 +418,18 @@ class MainActivity : Activity() {
     }
 
     private fun clipToPc() {
-        val c = Engine.control ?: return Toast.makeText(this, "Conectează-te mai întâi", Toast.LENGTH_SHORT).show()
-        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val c = Engine.control ?: return toast("Conectează-te mai întâi")
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (t.isNullOrEmpty()) {
-            Toast.makeText(this, "Clipboard-ul telefonului e gol", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (t.isNullOrEmpty()) return toast("Clipboard-ul telefonului e gol")
         c.sendClipboard(t)
-        Toast.makeText(this, "📋 Trimis la PC", Toast.LENGTH_SHORT).show()
+        toast("📋 Trimis la PC")
     }
 
     private fun connect() {
         save()
         val cfg = currentConfig()
-        if (cfg.host.isEmpty()) {
-            Toast.makeText(this, "Scrie IP-ul PC-ului sau apasă „Caută”", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (cfg.host.isEmpty()) return toast("Scrie IP-ul PC-ului sau apasă 🔍")
         val need = mutableListOf<String>()
         if (cfg.mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             need += Manifest.permission.RECORD_AUDIO
@@ -289,30 +450,35 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (requestCode == 2) {
+            if (micOk) { mic = true; save(); applyLive() } else toast("Fără permisiunea de microfon nu pot trimite microfonul")
+            return
+        }
         if (!pendingConnect) return
         pendingConnect = false
-        if (swMic.isChecked && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (mic && !micOk) {
             Toast.makeText(this, "Fără permisiunea de microfon pot doar să redau sunetul PC-ului", Toast.LENGTH_LONG).show()
-            swMic.isChecked = false
+            mic = false
         }
         connect()
     }
 
     private fun discover() {
-        Toast.makeText(this, "Caut PC-uri în rețea…", Toast.LENGTH_SHORT).show()
+        toast("Caut PC-uri în rețea…")
         Thread {
             val found = runCatching { Streamer.discover() }.getOrDefault(emptyList())
             ui.post {
+                found.forEach { (a, n) -> pcName(a, n) }
                 when {
                     found.isEmpty() -> Toast.makeText(
-                        this, "N-am găsit niciun PC. Pornește AudioTransfer pe Linux și verifică să fiți pe același Wi-Fi.",
+                        this, "N-am găsit niciun PC. Pornește AudioTransfer pe PC și verifică să fiți pe același Wi-Fi.",
                         Toast.LENGTH_LONG
                     ).show()
-                    found.size == 1 -> ip.setText(found[0].first).also { pcName(found[0].first, found[0].second) }
+                    found.size == 1 -> { ip.setText(found[0].first); toast("Găsit: ${found[0].second}") }
                     else -> AlertDialog.Builder(this)
                         .setTitle("Alege PC-ul")
                         .setItems(found.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, i -> ip.setText(found[i].first) }
-                        .also { found.forEach { (a, n) -> pcName(a, n) } }
                         .show()
                 }
                 save()
@@ -334,10 +500,7 @@ class MainActivity : Activity() {
 
     private fun showRecent() {
         val l = recent()
-        if (l.isEmpty()) {
-            Toast.makeText(this, "Niciun PC încă. După prima conectare apare aici.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (l.isEmpty()) return toast("Niciun PC încă. După prima conectare apare aici.")
         val labels = l.map { a -> prefs.getString("name_$a", null)?.let { "$it  ($a)" } ?: a }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("PC-uri folosite recent")
@@ -346,17 +509,25 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ------------------------------------------------------------------ stare
+
     private fun refresh() {
         val s = Engine.current
-        btnConnect.text = if (s == null) "Conectează" else "Deconectează"
-        ip.isEnabled = s == null
-        swSpeaker.isEnabled = s == null
-        swMic.isEnabled = s == null
+        tileSpeaker.setActive(speaker, if (speaker) "pe telefon" else "oprit")
+        tileMic.setActive(mic, if (mic) "către PC" else "oprit")
+
         if (s == null) {
-            status.visibility = View.GONE
+            dot.setTextColor(cGray)
+            stTitle.text = "Deconectat"
+            val host = ip.text.toString().trim()
+            stSub.text = if (host.isEmpty()) "Apasă 🔍 ca să găsesc PC-ul" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
+            pcBox.visibility = View.VISIBLE
+            btnConnect.text = "Conectează"
+            btnConnect.background = clickable(cAccent, 28)
+            details.text = "Nu ești conectat."
             return
         }
-        status.visibility = View.VISIBLE
+
         val st = s.stats
         st.movedTo?.let { newIp ->
             st.movedTo = null
@@ -365,24 +536,41 @@ class MainActivity : Activity() {
             rememberPc(newIp)
             Toast.makeText(this, "PC-ul are acum alt IP: $newIp (l-am salvat)", Toast.LENGTH_LONG).show()
         }
+        pcBox.visibility = View.GONE
+        btnConnect.text = "Deconectează"
+        btnConnect.background = clickable(Color.parseColor("#2A2F3A"), 28, cRed)
+
+        val noAnswer = System.currentTimeMillis() - maxOf(st.lastPong, st.startedAt) > 3000
+        val pc = Engine.pcLabel(this)
+        when {
+            st.lastPong == 0L && !noAnswer -> {
+                dot.setTextColor(cAmber); stTitle.text = "Mă conectez…"; stSub.text = pc
+            }
+            noAnswer -> {
+                dot.setTextColor(cAmber)
+                stTitle.text = if (st.searching) "Caut PC-ul…" else "PC-ul nu răspunde"
+                stSub.text = "Pornește AudioTransfer pe PC · același Wi-Fi"
+            }
+            else -> {
+                dot.setTextColor(cGreen)
+                stTitle.text = "Conectat"
+                stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms"
+            }
+        }
+
         val sb = StringBuilder()
         st.error?.let { sb.append("⚠ ").append(it).append('\n') }
-        val noAnswer = System.currentTimeMillis() - maxOf(st.lastPong, st.startedAt) > 3000
-        if (noAnswer) {
-            sb.append("⚠ PC-ul nu răspunde la ").append(st.currentHost).append('\n')
-            sb.append(if (st.searching) "  îl caut în rețea…\n" else "  verifică: AudioTransfer e pornit pe PC? același Wi-Fi? firewall (port UDP 51515)?\n")
-        } else {
-            sb.append("✅ Conectat la ").append(st.currentHost).append('\n')
-        }
-        sb.append("Ping (dus-întors): ").append(if (st.rttMs < 0) "—" else "%.1f ms".format(st.rttMs)).append('\n')
+        sb.append("PC:        ").append(st.currentHost).append('\n')
+        sb.append("Ping:      ").append(if (st.rttMs < 0) "—" else "%.1f ms".format(st.rttMs)).append('\n')
         if (s.cfg.speaker) {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500
-            sb.append("Sunet PC: ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
-            sb.append("  buffer acum: %.0f ms   pachete: %d   pierdute: %d\n".format(st.bufferedMs, st.rxPackets, st.lost))
-            sb.append("  goluri (buffer gol): %d   aruncate (prea mult buffer): %d   reporniri redare: %d\n".format(st.underruns, st.dropped, st.restarts))
+            sb.append("Sunet:     ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
+            sb.append("Buffer:    %.0f ms\n".format(st.bufferedMs))
+            sb.append("Pachete:   %d  (pierdute %d)\n".format(st.rxPackets, st.lost))
+            sb.append("Goluri:    %d   aruncate: %d   reporniri: %d\n".format(st.underruns, st.dropped, st.restarts))
         }
-        if (s.cfg.mic) sb.append("Microfon: ").append(st.micPackets).append(" pachete trimise\n")
-        sb.append("Tastatură / clipboard: ").append(if (Engine.control?.connected == true) "gata ⌨" else "mă conectez…").append('\n')
-        status.text = sb
+        if (s.cfg.mic) sb.append("Microfon:  ").append(st.micPackets).append(" pachete trimise\n")
+        sb.append("Tastatură: ").append(if (Engine.control?.connected == true) "gata" else "mă conectez…")
+        details.text = sb
     }
 }
