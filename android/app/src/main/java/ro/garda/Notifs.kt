@@ -35,7 +35,7 @@ object Notifs {
 
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
-    private fun changed() = main.post { listeners.toList().forEach { it() } }
+    private fun changed() { main.post { listeners.toList().forEach { it() } } }
 
     fun hasAccess(ctx: Context): Boolean {
         val s = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
