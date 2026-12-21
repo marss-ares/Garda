@@ -14,7 +14,8 @@ use crate::audio::{self, VirtualMic, VSINK};
 use crate::protocol::*;
 use crate::settings::{MicSettings, StreamSettings};
 
-const CLIENT_TIMEOUT: Duration = Duration::from_secs(3);
+// Generos: telefonul poate întârzia mesajele când Wi-Fi-ul lui doarme puțin.
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug)]
 pub struct ClientInfo {

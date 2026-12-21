@@ -40,6 +40,7 @@ class Stats {
     @Volatile var lost = 0L
     @Volatile var bufferedMs = 0f
     @Volatile var underruns = 0
+    @Volatile var restarts = 0
     @Volatile var dropped = 0L
     @Volatile var micPackets = 0L
     @Volatile var rxFormat = ""
@@ -158,6 +159,8 @@ class Streamer(val cfg: Config) {
         var lastSeq = -1L
         val decoders = arrayOfNulls<OpusDecoder>(3)
         var dropping = false
+        var lastHead = -1L
+        var headMovedAt = System.currentTimeMillis()
         val le = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
 
         fun queuedFrames(t: AudioTrack) = written - (t.playbackHeadPosition.toLong() and 0xffffffffL)
@@ -246,7 +249,26 @@ class Streamer(val cfg: Config) {
                         } else {
                             val w = t.write(pcm, 0, samples * ch, AudioTrack.WRITE_NON_BLOCKING)
                             if (w > 0) written += w / ch
+                            else if (w < 0) {
+                                // AudioTrack "mort" (ex. s-a schimbat ieșirea: căști, Bluetooth). Îl refacem.
+                                t.release(); track = null; stats.restarts++
+                                continue
+                            }
                         }
+
+                        // Paznic: dacă redarea a înghețat (sistemul a oprit fluxul), refacem AudioTrack-ul.
+                        // Altfel buffer-ul rămâne plin, aruncăm tot și nu se mai aude nimic.
+                        val now = System.currentTimeMillis()
+                        val head = t.playbackHeadPosition.toLong() and 0xffffffffL
+                        if (head != lastHead) {
+                            lastHead = head
+                            headMovedAt = now
+                        } else if (playing && now - headMovedAt > 700) {
+                            t.release(); track = null; stats.restarts++
+                            lastHead = -1L; headMovedAt = now
+                            continue
+                        }
+                        if (playing && t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
                         stats.bufferedMs = queuedFrames(t) * 1000f / Protocol.SAMPLE_RATE
                         if (!playing && queuedFrames(t) >= targetFrames) {
                             t.play()

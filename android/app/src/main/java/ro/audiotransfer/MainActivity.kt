@@ -358,7 +358,7 @@ class MainActivity : Activity() {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500
             sb.append("Sunet PC: ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
             sb.append("  buffer acum: %.0f ms   pachete: %d   pierdute: %d\n".format(st.bufferedMs, st.rxPackets, st.lost))
-            sb.append("  goluri (buffer gol): %d   aruncate (prea mult buffer): %d\n".format(st.underruns, st.dropped))
+            sb.append("  goluri (buffer gol): %d   aruncate (prea mult buffer): %d   reporniri redare: %d\n".format(st.underruns, st.dropped, st.restarts))
         }
         if (s.cfg.mic) sb.append("Microfon: ").append(st.micPackets).append(" pachete trimise\n")
         status.text = sb
