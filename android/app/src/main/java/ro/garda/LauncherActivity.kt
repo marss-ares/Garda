@@ -706,17 +706,17 @@ class LauncherActivity : Activity() {
         fun tog(key: String, def: Boolean, after: (Boolean) -> Unit = {}): (Boolean) -> Unit = { on -> prefs.edit().putBoolean(key, on).apply(); after(on); rebuild() }
         Sheet(this).title("Home screen")
             .item(R.drawable.lc_clock, "Clock style", "Thin, normal, bold, small or hidden", chevron = true) { clockStyle() }
-            .toggle(R.drawable.lc_calendar, "Calendar", "Next event under the date", prefs.getBoolean("showCalendar", false), tog("showCalendar", false) { on ->
+            .toggle(R.drawable.lc_calendar, "Calendar", "Next event under the date", prefs.getBoolean("showCalendar", false), set = tog("showCalendar", false) { on ->
                 if (on && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
             })
             .toggle(R.drawable.lc_sun, "Weather", Weather.city(this).ifBlank { "Set your city in settings" }, prefs.getBoolean("wWeather", true),
-                tog("wWeather", true) { Weather.refresh(this, true) { refreshLive() } })
+                set = tog("wWeather", true) { Weather.refresh(this, true) { refreshLive() } })
             .item(R.drawable.lc_plus, "Add custom widget", chevron = true) { pickWidget() }
             .item(R.drawable.lc_chevrons_up_down, "Move widgets", "Choose where the apps start", chevron = true) { moveWidgets() }
-            .toggle(R.drawable.lc_play, "Show media player", "While playing music", prefs.getBoolean("wMedia", true), tog("wMedia", true))
-            .toggle(R.drawable.lc_battery_medium, "Show battery percentage", null, prefs.getBoolean("showBattery", false), tog("showBattery", false))
-            .toggle(R.drawable.lc_music, "Music button", "In the bottom bar: tap to pause, slide for next / previous / mute", prefs.getBoolean("mediaButton", true), tog("mediaButton", true))
+            .toggle(R.drawable.lc_play, "Show media player", "While playing music", prefs.getBoolean("wMedia", true), set = tog("wMedia", true))
+            .toggle(R.drawable.lc_battery_medium, "Show battery percentage", null, prefs.getBoolean("showBattery", false), set = tog("showBattery", false))
+            .toggle(R.drawable.lc_music, "Music button", "In the bottom bar: tap to pause, slide for next / previous / mute", prefs.getBoolean("mediaButton", true), set = tog("mediaButton", true))
             .gap()
             .item(R.drawable.lc_star, "Edit favorites", chevron = true) { openSettings("Favorites") }
             .item(R.drawable.lc_settings, "Home screen settings", chevron = true) { openSettings("Home screen") }
