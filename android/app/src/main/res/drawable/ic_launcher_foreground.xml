@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Garda: gardul (Garda) peste plusul alb (Tandem). Desenat după schița utilizatorului. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M40.47,40.47H67.72V67.72H40.47ZM43.29,23.00H64.71V34.08H43.29ZM43.29,73.92H64.71V85.00H43.29ZM23.00,43.29H34.27V64.71H23.00ZM73.92,43.29H85.00V64.71H73.92Z" />
+    <path android:fillColor="#FF000000" android:pathData="M34.27,23.00H40.28V85.00H34.27ZM50.99,23.00H57.01V85.00H50.99ZM67.72,23.00H73.73V85.00H67.72ZM23.00,34.27H85.00V40.28H23.00ZM23.00,50.99H85.00V57.01H23.00ZM23.00,67.72H85.00V73.73H23.00Z" />
+</vector>
