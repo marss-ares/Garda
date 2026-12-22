@@ -392,9 +392,10 @@ class LauncherActivity : Activity() {
             // litera curentă: cerc deschis la culoare, cu litera închisă (ca în Niagara)
             accent = 0xEEE8EAED.toInt(); onAccent = 0xFF2A2B2F.toInt()
             // în lista completă (sau modul „Full list”) bara derulează lista; altfel doar aplicațiile literei
-            onLetter = { l, y -> showBubble(l); if (listMode() || drawer.visibility == View.VISIBLE) scrollToLetter(l) else showPanel(l, y) }
-            onMove = { x, y -> if (!listMode() && drawer.visibility != View.VISIBLE) hover(x, y) }
-            onRelease = { l, x, y -> hideBubble(); if (listMode() || drawer.visibility == View.VISIBLE) adapter.setActive(null) else release(l, x, y) }
+            // modul „litera”: doar aplicațiile literei, și când lista completă e deschisă (o ascundem cât ții degetul)
+            onLetter = { l, y -> showBubble(l); if (listMode()) scrollToLetter(l) else showPanel(l, y) }
+            onMove = { x, y -> if (!listMode()) hover(x, y) }
+            onRelease = { l, x, y -> hideBubble(); if (listMode()) adapter.setActive(null) else release(l, x, y) }
         }
         root.addView(bar, FrameLayout.LayoutParams(-1, -1, Gravity.END))
         root.addView(trail, FrameLayout.LayoutParams(-1, -1))
@@ -1402,6 +1403,8 @@ class LauncherActivity : Activity() {
         panelTop = (fingerY - loc[1] - h / 2f).coerceIn(minTop, maxTop)
         panel.translationY = panelTop
         if (panel.visibility != View.VISIBLE) {
+            drawerUnder = drawer.visibility == View.VISIBLE
+            if (drawerUnder) { drawer.visibility = View.INVISIBLE; fab.visibility = View.GONE }
             panel.visibility = View.VISIBLE
             panelScrim.visibility = View.VISIBLE
             home.visibility = View.INVISIBLE
@@ -1445,9 +1448,12 @@ class LauncherActivity : Activity() {
         }
     }
 
+    private var drawerUnder = false
+
     private fun closePanel() {
         if (panel.visibility != View.VISIBLE) return
         panel.visibility = View.GONE
+        if (drawerUnder) { drawerUnder = false; drawer.visibility = View.VISIBLE; fab.visibility = View.VISIBLE }
         panelScrim.visibility = View.GONE
         if (drawer.visibility != View.VISIBLE) { home.visibility = View.VISIBLE; bottom.visibility = View.VISIBLE }
     }
