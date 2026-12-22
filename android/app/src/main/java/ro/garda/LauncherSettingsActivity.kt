@@ -154,18 +154,21 @@ class LauncherSettingsActivity : Activity() {
     }
 
     /** Alege ce face un gest al butonului: o acțiune sau o aplicație. */
-    private fun chooseAction(gesture: String, title: String) {
+    private fun chooseAction(gesture: String, title: String) = chooseActionFor(title) { Actions.set(this, gesture, it) }
+
+    /** Alegi o acțiune (sau o aplicație) și o salvezi cu [save]. */
+    private fun chooseActionFor(title: String, save: (String) -> Unit) {
         val defs = Actions.all
         val labels = (defs.map { it.label } + "Open an app…").toTypedArray()
         android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setItems(labels) { _, i ->
-                if (i < defs.size) { Actions.set(this, gesture, defs[i].id); build() }
+                if (i < defs.size) { save(defs[i].id); build() }
                 else {
                     val apps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
                     android.app.AlertDialog.Builder(this)
                         .setTitle("Choose app")
-                        .setItems(apps.map { it.label }.toTypedArray()) { _, j -> Actions.set(this, gesture, "app:" + apps[j].key); build() }
+                        .setItems(apps.map { it.label }.toTypedArray()) { _, j -> save("app:" + apps[j].key); build() }
                         .show()
                 }
             }
@@ -388,6 +391,25 @@ class LauncherSettingsActivity : Activity() {
                 .setPositiveButton("Hide") { _, _ -> vis.forEachIndexed { i, a -> if (chosen[i]) AppRepo.setHidden(this, a, true) }; build() }
                 .setNegativeButton("Cancel", null)
                 .show()
+        }
+
+        // gesturi desenate pe ecranul principal
+        val gs = section("Gestures (draw on the home screen)", R.drawable.lc_sparkles)
+        gs.addView(text("Draw a shape on an empty part of the home screen. When Garda recognizes it, the perfect shape flashes in green and the action runs.", 13f, th.sub))
+        switch(gs, "Drawn gestures", "gestures", true, R.drawable.lc_sparkles, { if (it) "On" else "Off" })
+        for (sh in Gestures.shapes) {
+            val (label, icon) = Actions.describe(this, Gestures.action(this, sh.id))
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10)); background = clickable(th.tile)
+                setOnClickListener { chooseActionFor(sh.label) { Gestures.setAction(this@LauncherSettingsActivity, sh.id, it) } }
+            }
+            r.addView(text(sh.glyph, 22f).apply { gravity = Gravity.CENTER; minWidth = dp(36) })
+            r.addView(text(sh.label, 14f, th.sub).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text) },
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
+            r.addView(text(label, 14f))
+            gs.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
 
         val favs = section("Favorites", R.drawable.lc_history)

@@ -66,6 +66,7 @@ class LauncherActivity : Activity() {
     private lateinit var bar: AlphabetBar
     private lateinit var letterBubble: TextView
     private lateinit var morph: MorphOverlay
+    private lateinit var trail: GestureTrail
     private var morphReturn = false
     private fun dur(ms: Int): Long = (style ?: HomeStyle(this)).dur(ms.toLong())
     private lateinit var panel: LinearLayout
@@ -201,6 +202,14 @@ class LauncherActivity : Activity() {
             }
             onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f); this@LauncherActivity.bottom.translationY = home.translationY }
             onPullEnd = { dy -> pullEnd(dy) }
+            // gesturi desenate (cerc, triunghi...) pe ecranul principal
+            canDraw = { dx, dy ->
+                Gestures.enabled(this@LauncherActivity) && drawer.visibility != View.VISIBLE && quick.visibility != View.VISIBLE &&
+                    // o mișcare verticală e derulare, dacă lista de favorite chiar se poate derula
+                    !(kotlin.math.abs(dy) > kotlin.math.abs(dx) * 2 && favScroll.canScrollVertically(if (dy > 0) -1 else 1))
+            }
+            onStroke = { pts -> trail.draw(pts) }
+            onStrokeEnd = { pts -> strokeEnd(pts) }
         }
 
         home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(40), dp(8)) }
@@ -320,6 +329,7 @@ class LauncherActivity : Activity() {
 
         // animația butonului de acțiune (deasupra a tot)
         morph = MorphOverlay(this).apply { visibility = View.GONE; elevation = 30 * d }
+        trail = GestureTrail(this).apply { visibility = View.GONE; elevation = 28 * d }
 
         // cercul mare cu litera curentă, sus în stânga (cât timp tragi pe litere)
         letterBubble = TextView(this).apply {
@@ -340,6 +350,7 @@ class LauncherActivity : Activity() {
             onRelease = { l, x, y -> hideBubble(); if (listMode()) adapter.setActive(null) else release(l, x, y) }
         }
         root.addView(bar, FrameLayout.LayoutParams(dp(100), -1, Gravity.END))
+        root.addView(trail, FrameLayout.LayoutParams(-1, -1))
         root.addView(morph, FrameLayout.LayoutParams(-1, -1))
 
         // ferestrele sistemului (bara de sus / jos): păstrăm conținutul liber
@@ -355,6 +366,19 @@ class LauncherActivity : Activity() {
             ins
         }
         setContentView(root)
+    }
+
+    /** Gest terminat: forma recunoscută (arătată ideal pentru o clipă) și acțiunea ei. */
+    private fun strokeEnd(pts: List<Gestures.P>) {
+        if (pts.isEmpty()) { trail.hide(); return }
+        val m = Gestures.recognize(pts)
+        val action = m?.let { Gestures.action(this, it.shape.id) }
+        if (m == null || action == null || action == "none") { trail.fail(); return }
+        val ideal = Gestures.idealIn(m.shape, pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y })
+        root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        trail.showIdeal(ideal, Actions.describe(this, action).first, (style ?: HomeStyle(this)).dur(700)) {
+            Actions.run(this, action) { launcherAction(it) }
+        }
     }
 
     private val reachReset = Runnable { resetReach() }
