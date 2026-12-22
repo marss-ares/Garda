@@ -76,7 +76,8 @@ jobs:
 
   windows:
     # .exe pentru Windows, compilat de pe Linux (mingw); un singur fișier, fără DLL-uri extra
-    runs-on: ubuntu-22.04
+    # (24.04: binutils nou, cel din 22.04 nu înțelege obiectele Rust recente)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Dependencies
