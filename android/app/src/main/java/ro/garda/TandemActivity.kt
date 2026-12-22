@@ -123,6 +123,12 @@ class TandemActivity : Activity() {
 
     // ------------------------------------------------------------------ piese de UI
 
+    // închiderea: fără animația sistemului, ca Garda să joace forma care se strânge în cipul Tandem
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun round(color: Int, radiusDp: Int, stroke: Int? = null) = GradientDrawable().apply {

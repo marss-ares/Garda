@@ -81,8 +81,9 @@ class LauncherActivity : Activity() {
 
     private var panelApps: List<AppEntry> = emptyList()
     private var panelTop = 0f
+    private val panelRows = ArrayList<LinearLayout>()
     private var hovered = -1
-    private val onAppsChanged: () -> Unit = { rebuild() }
+    private val onAppsChanged: () -> Unit = { rebuild(); AppRepo.prewarm() }
 
     private val GREEN = 0xFF34C759.toInt()
     private val textOnWall = Color.WHITE
@@ -97,7 +98,9 @@ class LauncherActivity : Activity() {
         window.navigationBarColor = Color.TRANSPARENT
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         AppRepo.load(this)
+        AppRepo.prewarm()
         buildUi()
+        prefs.registerOnSharedPreferenceChangeListener(prefWatch)
         AppRepo.addListener(onAppsChanged)
         Notifs.addListener(onNotifs)
         host = android.appwidget.AppWidgetHost(this, WIDGET_HOST_ID)
@@ -132,7 +135,10 @@ class LauncherActivity : Activity() {
         })
         updateClock()
         Notifs.startMedia(this)
-        rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem, widget-uri)
+        // refacem ecranul doar dacă s-a schimbat ceva (setări, aplicații, Tandem); altfel doar datele vii
+        val tk = tandemKey()
+        if (dirty || tk != lastTandem) { dirty = false; lastTandem = tk; rebuild() }
+        else { refreshLive(); refreshMediaButton() }
         if (this::quick.isInitialized && quick.visibility == View.VISIBLE) buildQuick() // ex. după panoul Wi-Fi
         else if (this::quick.isInitialized) {
             // întors dintr-o aplicație: nicio animație rămasă la jumătate (ecran estompat / umbră)
@@ -455,9 +461,10 @@ class LauncherActivity : Activity() {
         val off = st.topOffsetPx(root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels)
         home.setPadding(dp(st.side), insetTop + off + dp(16), dp(40), insetBot + dp(10) + dp(64))
         bottom.setPadding(dp(st.side), 0, dp(st.side), 0)
-        (bottom.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(10)
+        // butonul de acțiune și Tandem: aceeași distanță de jos ca de la margini
+        (bottom.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(st.side)
         // bara de litere se oprește deasupra barei de jos, ca butonul de acțiune să primească atingerea
-        (bar.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(74)
+        (bar.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(st.side) + dp(st.actionSize) + dp(12)
         bar.letterSizeDp = st.letterSize.toFloat()
         date.textSize = st.dateSize.toFloat()
         bottom.requestLayout()
@@ -526,7 +533,7 @@ class LauncherActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(16), 0)
                 background = glass(22)
-                setOnClickListener { startActivity(Intent(this@LauncherActivity, TandemActivity::class.java)) }
+                setOnClickListener { v -> openWithMorph(v, R.drawable.lc_monitor) { startActivity(Intent(this@LauncherActivity, TandemActivity::class.java)) } }
             }
             t.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_monitor)
@@ -746,25 +753,34 @@ class LauncherActivity : Activity() {
     }
 
     private fun mediaCard(m: Notifs.MediaInfo): View {
-        val c = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        c.addView(ImageView(this).apply {
+        val c = card().apply { orientation = LinearLayout.VERTICAL }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ImageView(this).apply {
             if (m.art != null) setImageBitmap(m.art) else { setImageResource(R.drawable.lc_music); imageTintList = ColorStateList.valueOf(th.sub); setPadding(dp(10), dp(10), dp(10), dp(10)) }
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = 10 * d }
             clipToOutline = true
-        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(14) })
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         t.addView(TextView(this).apply { text = m.title; textSize = 15f; setTextColor(textOnWall); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
         t.addView(TextView(this).apply { text = m.artist; textSize = 13f; setTextColor(subOnWall); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
-        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        runCatching { packageManager.getApplicationIcon(m.app) }.getOrNull()?.let { ic ->
+            top.addView(ImageView(this).apply { setImageDrawable(ic) }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(10) })
+        }
+        c.addView(top)
+        // butoanele pe un rând separat, cu loc destul
+        val ctr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
         val tc = Notifs.media?.transportControls
-        fun btn(icon: Int, f: () -> Unit) = c.addView(ImageView(this).apply {
+        fun btn(icon: Int, big: Boolean = false, f: () -> Unit) = ctr.addView(ImageView(this).apply {
             setImageResource(icon); imageTintList = ColorStateList.valueOf(textOnWall)
-            setPadding(dp(9), dp(9), dp(9), dp(9)); background = pressable(20); setOnClickListener { f() }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            val p = if (big) dp(12) else dp(11)
+            setPadding(p, p, p, p); background = pressable(24); setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(if (big) dp(52) else dp(46), if (big) dp(52) else dp(46)).apply { marginStart = dp(14); marginEnd = dp(14) })
         btn(R.drawable.lc_skip_back) { tc?.skipToPrevious() }
-        btn(if (m.playing) R.drawable.lc_pause else R.drawable.lc_play) { if (m.playing) tc?.pause() else tc?.play() }
+        btn(if (m.playing) R.drawable.lc_pause else R.drawable.lc_play, true) { if (m.playing) tc?.pause() else tc?.play() }
         btn(R.drawable.lc_skip_forward) { tc?.skipToNext() }
+        c.addView(ctr, LinearLayout.LayoutParams(-1, -2))
         c.setOnClickListener { packageManager.getLaunchIntentForPackage(m.app)?.let { startActivity(it) } }
         return c
     }
@@ -1213,13 +1229,38 @@ class LauncherActivity : Activity() {
         }
     }
 
+    /** Forma pornește din [v] (ex. cipul Tandem), se lățește, devine pătrat și umple ecranul; apoi [open]. */
+    private fun openWithMorph(v: View, icon: Int, open: () -> Unit) {
+        val st = style ?: HomeStyle(this)
+        if (st.animSpeed <= 0) { open(); return }
+        val loc = IntArray(2); val rl = IntArray(2)
+        v.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
+        val b = android.graphics.RectF((loc[0] - rl[0]).toFloat(), (loc[1] - rl[1]).toFloat(),
+            (loc[0] - rl[0] + v.width).toFloat(), (loc[1] - rl[1] + v.height).toFloat())
+        val w = root.width.toFloat(); val h = root.height.toFloat()
+        val m = dp(st.side).toFloat(); val r = dp(st.morphRadius).toFloat()
+        val side = w - 2 * m
+        val frames = listOf(
+            MorphOverlay.Frame(android.graphics.RectF(b), b.height() / 2),
+            MorphOverlay.Frame(android.graphics.RectF(b.left, b.top, w - m, b.bottom), b.height() / 2),
+            MorphOverlay.Frame(android.graphics.RectF(m, (h - side) / 2, w - m, (h + side) / 2), r),
+            MorphOverlay.Frame(android.graphics.RectF(0f, 0f, w, h), 0f))
+        val ic = resources.getDrawable(icon, theme).mutate().apply { setTint(Color.WHITE) }
+        morph.setColor(0xFF17191C.toInt()) // culoarea de sus a paginii Tandem
+        morph.play(frames, st.dur(200), ic) {
+            morphReturn = true
+            open()
+            @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, 0)
+        }
+    }
+
     /** Întoarcere în Garda după o acțiune: forma se strânge înapoi în buton. */
     private fun playReturn() {
         if (!morphReturn) return
         morphReturn = false
         val frames = morph.last.reversed()
         if (frames.size < 2) { morph.hide(); return }
-        morph.play(frames, (style ?: HomeStyle(this)).dur(170), null) { morph.hide() }
+        morph.play(frames, (style ?: HomeStyle(this)).dur(170), null) { morph.hide(); morph.setColor(0xFF1B1C20.toInt()) }
     }
 
     private fun launcherAction(a: String) {
@@ -1245,6 +1286,11 @@ class LauncherActivity : Activity() {
         rebuild()
         if (quick.visibility == View.VISIBLE) buildQuick()
     }
+
+    private var dirty = true
+    private var lastTandem = ""
+    private val prefWatch = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> dirty = true }
+    private fun tandemKey() = "${prefs.getBoolean("tandem", false)}|${Engine.current != null}|${Engine.pcLabel(this)}"
 
     private var dragOpening = false
 
@@ -1313,18 +1359,24 @@ class LauncherActivity : Activity() {
             setShadowLayer(4f, 0f, 1f, 0x66000000); setPadding(dp(4), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(-1, headH))
         val maxRows = ((root.height - insetTop - insetBot - dp(160)) / rowH).coerceIn(3, 10)
-        for (a in panelApps.take(maxRows)) {
-            val r = LinearLayout(this).apply {
+        // rândurile se refolosesc (schimbarea literei e instantanee, fără vederi noi)
+        val isz = if (st.listIcon > 0) st.listIcon else 44
+        for ((k, a) in panelApps.take(maxRows).withIndex()) {
+            val r = panelRows.getOrNull(k) ?: LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
-                setOnClickListener { closePanel(); launch(a) }
-                setOnLongClickListener { appMenu(it, a, false); true }
+                addView(ImageView(context))
+                addView(TextView(context).apply {
+                    setTextColor(Color.WHITE); isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(4f, 0f, 1f, 0x66000000)
+                })
+            }.also { panelRows += it }
+            r.setOnClickListener { closePanel(); launch(a) }
+            r.setOnLongClickListener { appMenu(it, a, false); true }
+            (r.getChildAt(0) as ImageView).apply {
+                setImageDrawable(a.icon)
+                layoutParams = LinearLayout.LayoutParams(dp(isz), dp(isz)).apply { marginEnd = dp(18) }
             }
-            val isz = if (st.listIcon > 0) st.listIcon else 44
-            r.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(isz), dp(isz)).apply { marginEnd = dp(18) })
-            r.addView(TextView(this).apply {
-                text = a.label; textSize = st.listText.toFloat(); setTextColor(Color.WHITE); isSingleLine = true; typeface = st.typeface()
-                ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(4f, 0f, 1f, 0x66000000)
-            })
+            (r.getChildAt(1) as TextView).apply { text = a.label; textSize = st.listText.toFloat(); typeface = st.typeface() }
             panel.addView(r, LinearLayout.LayoutParams(-1, rowH))
         }
         hovered = -1
@@ -1370,7 +1422,13 @@ class LauncherActivity : Activity() {
         when {
             letter == null || x < 0 -> closePanel()
             // ridici degetul pe literă: lista completă, deschisă la litera aceea
-            else -> { closePanel(); openDrawer(letter, false) }
+            else -> {
+                val y = panelTop
+                closePanel()
+                openDrawer(letter, false, fromAlphabet = true)
+                // antetul literei rămâne exact unde era în lista literei: nimic nu sare
+                listView.setSelectionFromTop(adapter.positionOf(letter), (y - drawer.paddingTop).toInt().coerceAtLeast(0))
+            }
         }
     }
 
@@ -1386,7 +1444,7 @@ class LauncherActivity : Activity() {
 
     private fun showBubble(l: String) {
         val st = style ?: HomeStyle(this)
-        if (!st.bubble || drawer.visibility == View.VISIBLE || listMode()) return
+        if (!st.bubble) return
         letterBubble.text = l
         (letterBubble.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + dp(16)
         if (letterBubble.visibility != View.VISIBLE) {
@@ -1405,7 +1463,10 @@ class LauncherActivity : Activity() {
     private fun scrollToLetter(l: String) {
         if (drawer.visibility != View.VISIBLE) openDrawer(null, false)
         adapter.setActive(l)
-        listView.setSelectionFromTop(adapter.positionOf(l), 0)
+        // litera ajunge sub cercul mare din stânga sus, nu sub el
+        val st = style ?: HomeStyle(this)
+        val under = if (st.bubble) (insetTop + dp(16) + dp(92) + dp(8) - drawer.paddingTop).coerceAtLeast(0) else 0
+        listView.setSelectionFromTop(adapter.positionOf(l), under)
     }
 
     private fun showSearch() {
@@ -1416,10 +1477,13 @@ class LauncherActivity : Activity() {
 
     // ------------------------------------------------------------------ lista completă
 
-    internal fun openDrawer(letter: String?, focusSearch: Boolean) {
+    internal fun openDrawer(letter: String?, focusSearch: Boolean, fromAlphabet: Boolean = false) {
         if (drawer.visibility != View.VISIBLE) {
-            drawer.alpha = 0f; drawer.translationY = 24 * d
-            Tween.prop(drawer, "a", 1f, dur(200)); Tween.prop(drawer, "y", 0f, dur(220), Tween.DECEL)
+            if (fromAlphabet) { drawer.alpha = 1f; drawer.translationY = 0f }
+            else {
+                drawer.alpha = 0f; drawer.translationY = 24 * d
+                Tween.prop(drawer, "a", 1f, dur(200)); Tween.prop(drawer, "y", 0f, dur(220), Tween.DECEL)
+            }
         }
         // în listă nu se vede deloc ecranul principal în spate (doar imaginea de fundal)
         home.visibility = View.INVISIBLE

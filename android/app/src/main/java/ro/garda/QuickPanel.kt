@@ -99,7 +99,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
         if (a.getSharedPreferences("launcher", Context.MODE_PRIVATE).getBoolean("tandem", false)) {
             val on = Engine.current != null
             tiles += tile(R.drawable.lc_monitor, "Tandem", if (on) Engine.pcLabel(a) else "Not connected", on,
-                { close(); a.startActivity(Intent(a, TandemActivity::class.java)) }, null)
+                { a.startActivity(Intent(a, TandemActivity::class.java)) }, null)
         } else {
             tiles += tile(R.drawable.lc_plane, "Airplane", if (Settings.Global.getInt(a.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) "On" else "Off",
                 Settings.Global.getInt(a.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
@@ -132,7 +132,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         }
         btn(R.drawable.lc_settings, "Phone") { open(Settings.ACTION_SETTINGS) }
-        btn(R.drawable.lc_sliders_horizontal, "Garda") { close(); a.startActivity(Intent(a, LauncherSettingsActivity::class.java)) }
+        btn(R.drawable.lc_sliders_horizontal, "Garda") { a.startActivity(Intent(a, LauncherSettingsActivity::class.java)) }
         btn(R.drawable.lc_sun_medium, "Display") { open(Settings.ACTION_DISPLAY_SETTINGS) }
         box.addView(bar, LinearLayout.LayoutParams(-1, -2))
         box.addView(TextView(a).apply {

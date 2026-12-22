@@ -25,7 +25,7 @@ class AppEntry(
     val label: String get() = customLabel ?: originalLabel
     /** Litera din bara de alfabet (fără diacritice; cifre/simboluri = "#"). */
     val letter: String get() = letterOf(label)
-    private var iconCache: Drawable? = null
+    @Volatile private var iconCache: Drawable? = null
     val icon: Drawable? get() = iconCache ?: loadIcon().also { iconCache = it }
     fun clearIcon() { iconCache = null }
 
@@ -47,6 +47,12 @@ object AppRepo {
     private val main = Handler(Looper.getMainLooper())
 
     fun addListener(l: () -> Unit) { listeners += l }
+
+    /** Încarcă iconițele în fundal, ca lista și alfabetul să nu aștepte după ele. */
+    fun prewarm() {
+        val list = apps.toList()
+        Thread { for (a in list) runCatching { a.icon } }.apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
+    }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
     /** În teste lista e dată din afară și nu se reîncarcă din sistem. */

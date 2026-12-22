@@ -62,16 +62,29 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     private var anchorY = -1f
 
     private fun span() = inner() * bandHeight.coerceIn(0.2f, 1f)
-    private fun top(): Float {
+    private fun idleTop(): Float {
         val sp = span()
-        val c = if (follow && touching && anchorY >= 0) anchorY else paddingTop + inner() * bandCenter
+        val c = paddingTop + inner() * bandCenter
         return (c - sp / 2).coerceIn(paddingTop.toFloat(), paddingTop + inner() - sp)
+    }
+    /** Coloana de litere: stă pe loc cât degetul e pe ea; dacă degetul iese peste capete, o trage după el. */
+    private var colTop = -1f
+    private var shownTop = -1f
+    private fun top(): Float = if (shownTop < 0) idleTop() else shownTop
+    private fun moveColumn(y: Float) {
+        val sp = span()
+        if (colTop < 0) colTop = idleTop()
+        if (follow && anchorY >= 0) colTop = anchorY - sp / 2
+        if (y < colTop) colTop = y
+        if (y > colTop + sp) colTop = y - sp
+        colTop = colTop.coerceIn(paddingTop.toFloat(), paddingTop + inner() - sp)
     }
     private fun step() = if (letters.isEmpty()) 0f else span() / letters.size
 
     private fun indexAt(y: Float): Int {
         if (letters.isEmpty()) return -1
-        return ((y - top()) / step()).toInt().coerceIn(0, letters.size - 1)
+        val t = if (colTop >= 0) colTop else top()
+        return ((y - t) / step()).toInt().coerceIn(0, letters.size - 1)
     }
 
     override fun onDraw(c: Canvas) {
@@ -82,10 +95,14 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         lastFrame = now
         val k = 1f - exp(-dt * 22f).toFloat()
         shownY += (fingerY - shownY) * k
+        val wantTop = if (touching && colTop >= 0) colTop else idleTop()
+        if (shownTop < 0) shownTop = wantTop
+        shownTop += (wantTop - shownTop) * k
+        if (kotlin.math.abs(wantTop - shownTop) < 0.5f) shownTop = wantTop
         val target = if (touching) 1f else 0f
         amount += (target - amount) * (1f - exp(-dt * 16f).toFloat())
         if (kotlin.math.abs(target - amount) < 0.01f) amount = target
-        val moving = kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target
+        val moving = kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target || shownTop != wantTop
         if (moving) postInvalidateOnAnimation() else lastFrame = 0L
         if (amount == 0f && !idleVisible) return
         val st = step()
@@ -98,19 +115,21 @@ class AlphabetBar(ctx: Context) : View(ctx) {
             if (amount > 0f) {
                 // valul: deplasare și mărire după distanța față de deget (clopot Gauss).
                 // Arc (Niagara): larg și adânc, toate literele se curbează spre stânga.
-                val spread = if (arc) st * 7f else st * 2.2f
-                val depth = if (arc) width * 0.42f else 56 * d
-                val dist = (cy - shownY) / spread
-                val w = exp(-(dist * dist)).toFloat() * amount
+                // Niagara: coloana se îndoaie în formă de V cu vârful la deget (scădere liniară, capete line)
+                val spread = if (arc) st * 9f else st * 2.2f
+                val depth = if (arc) minOf(width * 0.26f, 120 * d) else 40 * d
+                val dist = kotlin.math.abs(cy - shownY) / spread
+                val lin = (1f - dist).coerceIn(0f, 1f)
+                val w = (if (arc) lin * lin * (3 - 2 * lin) else exp(-(dist * dist)).toFloat()) * amount
                 x -= w * depth
-                size = base + w * (if (arc) 7 else 8) * d
+                size = base + w * (if (arc) 3 else 6) * d
                 col = if (amount > 0.5f) color else col
             }
             paint.textSize = size
             if (touching && l == current) {
                 // litera curentă: mai mare, într-un cerc colorat
                 bubblePaint.color = accent
-                c.drawCircle(x, cy, size * 1.15f, bubblePaint)
+                c.drawCircle(x, cy, size * 1.2f + 4 * d, bubblePaint)
                 paint.color = onAccent
             } else paint.color = col
             c.drawText(l, x, cy + size * 0.35f, paint)
@@ -126,7 +145,10 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - touchDp * d) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; if (amount == 0f) shownY = e.y }
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; colTop = -1f; if (amount == 0f) shownY = e.y }
+                moveColumn(e.y)
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) shownTop = colTop
+                anchorY = -1f
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touching = true
                 fingerY = e.y
