@@ -94,6 +94,8 @@ impl Engine {
             let s = shared.clone();
             threads.push(thread::Builder::new().name("mic-play".into()).spawn(move || mic_loop(s, mic_rx)).unwrap());
         }
+        // ecranul PC-ului pe telefon (TCP 51516)
+        crate::screen::start(shared.clone());
         let ctrl_running = Arc::new(AtomicBool::new(true));
         let s2 = shared.clone();
         let control = match crate::control::Control::start(ctrl_running.clone(), move |m| s2.log(m)) {

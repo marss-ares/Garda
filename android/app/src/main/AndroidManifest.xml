@@ -78,6 +78,11 @@
 
         <!-- Tandem: legătura cu PC-ul (sunet, microfon, tastatură, clipboard, rotire) -->
         <activity
+            android:name=".ScreenActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <activity
             android:name=".TandemActivity"
             android:exported="false"
             android:label="Tandem"

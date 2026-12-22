@@ -18,6 +18,12 @@ mod install;
 #[path = "win/install.rs"]
 mod install;
 mod jitter;
+#[cfg(not(windows))]
+mod pointer;
+#[cfg(windows)]
+#[path = "win/pointer.rs"]
+mod pointer;
+mod screen;
 mod engine;
 mod protocol;
 mod settings;
