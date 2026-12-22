@@ -544,11 +544,8 @@ class LauncherActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(16), 0)
                 background = glass(22)
-                setOnClickListener { v ->
-                    // animația o face sistemul (fluidă): pagina Tandem crește din cip
-                    val o = android.app.ActivityOptions.makeClipRevealAnimation(v, 0, 0, v.width, v.height)
-                    startActivity(Intent(this@LauncherActivity, TandemActivity::class.java), o.toBundle())
-                }
+                // ca la butonul de acțiune: forma crește din cip până umple ecranul, apoi apare Tandem
+                setOnClickListener { v -> openWithMorph(v, R.drawable.lc_monitor) { startActivity(Intent(this@LauncherActivity, TandemActivity::class.java)) } }
             }
             t.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_monitor)
@@ -1360,7 +1357,8 @@ class LauncherActivity : Activity() {
         morph.play(frames, st.dur(200), ic) {
             morphReturn = true
             open()
-            @Suppress("DEPRECATION") overridePendingTransition(android.R.anim.fade_in, 0)
+            // fără animația sistemului: forma are deja culoarea paginii Tandem, trecerea e directă
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
     }
 

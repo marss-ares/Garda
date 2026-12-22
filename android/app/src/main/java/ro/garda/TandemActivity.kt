@@ -89,6 +89,8 @@ class TandemActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // fundalul ferestrei = culoarea paginii, ca trecerea din animația Garda să nu clipească
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF17191C.toInt()))
         Themes.applyBars(this, th)
         buildUi()
         load()
@@ -126,7 +128,7 @@ class TandemActivity : Activity() {
     // închiderea: fără animația sistemului, ca Garda să joace forma care se strânge în cipul Tandem
     override fun finish() {
         super.finish()
-        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
