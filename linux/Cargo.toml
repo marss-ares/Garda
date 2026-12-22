@@ -8,11 +8,17 @@ anyhow = "1.0.105"
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 ctrlc = "3.5.4"
 eframe = "0.38.1"
+opus = "0.4.0"
+png = "0.18.1"
+
+[target.'cfg(not(windows))'.dependencies]
 evdev = "0.13.2"
 libpulse-binding = "2.30.1"
 libpulse-simple-binding = "2.29.0"
-opus = "0.4.0"
-png = "0.18.1"
+
+[target.'cfg(windows)'.dependencies]
+cpal = "0.15"
+windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [package.metadata.generate-rpm]
 summary = "Sunet, microfon, tastatura si clipboard intre PC-ul Linux si telefonul Android"

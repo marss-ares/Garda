@@ -127,6 +127,12 @@ impl Drop for Engine {
 }
 
 /// Marchează pachetele ca "low delay" (DSCP EF) — ajută pe unele routere Wi-Fi (WMM voice).
+#[cfg(windows)]
+fn set_low_delay_tos(_sock: &UdpSocket) -> std::io::Result<()> {
+    Ok(()) // Windows ignoră IP_TOS pentru aplicații obișnuite
+}
+
+#[cfg(not(windows))]
 fn set_low_delay_tos(sock: &UdpSocket) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;
     let tos: libc_int = 0xB8;
@@ -135,6 +141,7 @@ fn set_low_delay_tos(sock: &UdpSocket) -> std::io::Result<()> {
 }
 #[allow(non_camel_case_types)]
 type libc_int = i32;
+#[cfg(not(windows))]
 unsafe extern "C" {
     fn setsockopt(fd: i32, level: i32, name: i32, val: *const std::ffi::c_void, len: u32) -> i32;
 }
@@ -223,7 +230,7 @@ fn set_status(s: &Shared, f: impl FnOnce(&mut Status)) {
 
 /// Captează sunetul PC-ului și îl trimite la clienții care îl vor.
 fn capture_loop(s: Arc<Shared>, sock: UdpSocket) {
-    let mut cur: Option<(StreamSettings, libpulse_simple_binding::Simple, Option<Encoder>)> = None;
+    let mut cur: Option<(StreamSettings, audio::Stream, Option<Encoder>)> = None;
     let mut seq: u32 = 0;
     let mut raw = Vec::new();
     let mut pcm: Vec<i16> = Vec::new();
@@ -326,12 +333,10 @@ fn capture_loop(s: Arc<Shared>, sock: UdpSocket) {
 }
 
 fn current_sink() -> Option<String> {
-    let o = std::process::Command::new("pactl").arg("get-default-sink").output().ok()?;
-    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
-    if v.is_empty() { None } else { Some(v) }
+    audio::current_sink()
 }
 
-fn open_stream(st: StreamSettings) -> anyhow::Result<(libpulse_simple_binding::Simple, Option<Encoder>)> {
+fn open_stream(st: StreamSettings) -> anyhow::Result<(audio::Stream, Option<Encoder>)> {
     let pa = audio::open_capture(st.channels(), st.frame_samples())?;
     let enc = if st.codec == CODEC_OPUS {
         let ch = if st.stereo { Channels::Stereo } else { Channels::Mono };
@@ -348,7 +353,7 @@ fn open_stream(st: StreamSettings) -> anyhow::Result<(libpulse_simple_binding::S
 /// Primește microfonul telefonului și îl redă în microfonul virtual.
 fn mic_loop(s: Arc<Shared>, rx: Receiver<Vec<u8>>) {
     struct Out {
-        pa: libpulse_simple_binding::Simple,
+        pa: audio::Stream,
         channels: u8,
         buffer_ms: u32,
         frame_samples: usize,

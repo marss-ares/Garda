@@ -1,7 +1,21 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+#[cfg(not(windows))]
+mod audio;
+#[cfg(windows)]
+#[path = "win/audio.rs"]
 mod audio;
 mod clip;
 mod control;
+#[cfg(not(windows))]
 mod input;
+#[cfg(windows)]
+#[path = "win/input.rs"]
+mod input;
+#[cfg(not(windows))]
+mod install;
+#[cfg(windows)]
+#[path = "win/install.rs"]
 mod install;
 mod jitter;
 mod engine;
@@ -28,6 +42,10 @@ fn local_ip() -> String {
 /// Toate IP-urile IPv4 ale PC-ului (fără loopback / docker), pentru afișare.
 fn all_ips() -> Vec<String> {
     let mut v = Vec::new();
+    if cfg!(windows) {
+        v.push(local_ip());
+        return v;
+    }
     if let Ok(o) = std::process::Command::new("ip").args(["-4", "-o", "addr", "show", "scope", "global"]).output() {
         for l in String::from_utf8_lossy(&o.stdout).lines() {
             let f: Vec<&str> = l.split_whitespace().collect();
@@ -42,15 +60,22 @@ fn all_ips() -> Vec<String> {
 }
 
 fn default_sink() -> Option<String> {
-    let o = std::process::Command::new("pactl").arg("get-default-sink").output().ok()?;
-    let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-    if s.is_empty() { None } else { Some(s) }
+    audio::current_sink()
+}
+
+/// Folderul de setări: ~/.config (Linux) sau %APPDATA% (Windows).
+fn config_base() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(std::path::PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
 }
 
 fn autostart_path() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    let base = config_base()?;
+    if cfg!(windows) {
+        return Some(base.join("Microsoft/Windows/Start Menu/Programs/Startup/garda.cmd"));
+    }
     Some(base.join("autostart").join("garda.desktop"))
 }
 
@@ -62,6 +87,9 @@ fn set_autostart_exe(on: bool, exe: std::path::PathBuf) -> std::io::Result<()> {
     let Some(p) = autostart_path() else { return Ok(()) };
     if on {
         std::fs::create_dir_all(p.parent().unwrap())?;
+        if cfg!(windows) {
+            return std::fs::write(&p, format!("@start \"\" \"{}\"\r\n", exe.display()));
+        }
         std::fs::write(
             &p,
             format!(
@@ -120,9 +148,7 @@ fn t() -> &'static Theme {
 }
 
 fn theme_file() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    let base = config_base()?;
     Some(base.join("garda/theme"))
 }
 

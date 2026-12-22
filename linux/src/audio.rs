@@ -16,6 +16,16 @@ fn spec(channels: u8) -> Spec {
     Spec { format: Format::S16le, channels, rate: SAMPLE_RATE }
 }
 
+/// Fluxul audio folosit de motor (pe Windows e implementat separat, în win/audio.rs).
+pub type Stream = Simple;
+
+/// Numele ieșirii audio implicite.
+pub fn current_sink() -> Option<String> {
+    let o = Command::new("pactl").arg("get-default-sink").output().ok()?;
+    let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    if v.is_empty() { None } else { Some(v) }
+}
+
 pub fn bytes_for_ms(ms: u32, channels: u8) -> u32 {
     SAMPLE_RATE / 1000 * ms * 2 * channels as u32
 }
