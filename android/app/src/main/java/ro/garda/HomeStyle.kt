@@ -26,6 +26,7 @@ class HomeStyle(ctx: Context) {
     val bubble = p.getBoolean("letterBubble", true) // cercul mare cu litera, sus în stânga
     val alphaHeight = p.getInt("alphaHeight2", 55)   // % din înălțime ocupat de alfabet
     val alphaPos = p.getInt("alphaPos2", 100)        // % poziția (0 sus, 100 jos, ca în Niagara)
+    val panelTop = p.getInt("panelTop", 30)          // %, unde începe lista literei
     val alphaSlow = p.getInt("alphaSlow", 200)        // %, cât trebuie mișcat degetul pentru o literă
     val alphaTouch = p.getInt("alphaTouch", 34)       // dp, cât de lată e zona de atingere a alfabetului
     val alphaFollow = p.getBoolean("alphaFollow2", false) // alfabetul se centrează unde pui degetul

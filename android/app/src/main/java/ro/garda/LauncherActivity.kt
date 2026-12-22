@@ -265,6 +265,8 @@ class LauncherActivity : Activity() {
         col.addView(bottomSpace, LinearLayout.LayoutParams(-1, 0, 0.001f))
         // apăsare lungă pe o zonă goală a ecranului principal: meniul ecranului principal
         col.setOnLongClickListener { homeMenu(); true }
+        // dacă widget-urile își schimbă înălțimea (ex. apare muzica), aplicațiile rămân la locul ales
+        widgets.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) favList.post { applyFavTop() } }
         home.setOnLongClickListener { homeMenu(); true }
         favScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; addView(col) }
         home.addView(favScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -378,13 +380,13 @@ class LauncherActivity : Activity() {
 
         // cercul mare cu litera curentă, sus în stânga (cât timp tragi pe litere)
         letterBubble = TextView(this).apply {
-            textSize = 44f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            textSize = 30f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF13885B.toInt()) }
             elevation = 12 * d
             visibility = View.GONE
         }
-        root.addView(letterBubble, FrameLayout.LayoutParams(dp(92), dp(92), Gravity.TOP or Gravity.START).apply { leftMargin = dp(20); topMargin = dp(48) })
+        root.addView(letterBubble, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.TOP or Gravity.START).apply { leftMargin = dp(20); topMargin = dp(48) })
 
         // bara de litere: deasupra tuturor
         bar = AlphabetBar(this).apply {
@@ -500,8 +502,15 @@ class LauncherActivity : Activity() {
         favList.removeAllViews()
         val st = HomeStyle(this).also { style = it }
         applyInsets()
-        (topSpace.layoutParams as LinearLayout.LayoutParams).weight = st.align.toFloat().coerceAtLeast(0.001f)
-        (bottomSpace.layoutParams as LinearLayout.LayoutParams).weight = (100 - st.align).toFloat().coerceAtLeast(0.001f)
+        if (prefs.getInt("favTop", -1) >= 0) {
+            // poziția aleasă cu „Move widgets”: aplicațiile încep la o înălțime fixă a ecranului
+            (topSpace.layoutParams as LinearLayout.LayoutParams).weight = 0f
+            (bottomSpace.layoutParams as LinearLayout.LayoutParams).weight = 1f
+            favList.post { applyFavTop() }
+        } else {
+            (topSpace.layoutParams as LinearLayout.LayoutParams).apply { weight = st.align.toFloat().coerceAtLeast(0.001f); height = 0 }
+            (bottomSpace.layoutParams as LinearLayout.LayoutParams).weight = (100 - st.align).toFloat().coerceAtLeast(0.001f)
+        }
         topSpace.requestLayout()
         clock.visibility = if (st.clockSize > 0) View.VISIBLE else View.GONE
         clock.textSize = st.clockSize.toFloat().coerceAtLeast(1f)
@@ -687,7 +696,7 @@ class LauncherActivity : Activity() {
             .toggle(R.drawable.lc_sun, "Weather", Weather.city(this).ifBlank { "Set your city in settings" }, prefs.getBoolean("wWeather", true),
                 tog("wWeather", true) { Weather.refresh(this, true) { refreshLive() } })
             .item(R.drawable.lc_plus, "Add custom widget", chevron = true) { pickWidget() }
-            .item(R.drawable.lc_chevrons_up_down, "Move or remove widgets", chevron = true) { openSettings("Home screen widgets") }
+            .item(R.drawable.lc_chevrons_up_down, "Move widgets", "Choose where the apps start", chevron = true) { moveWidgets() }
             .toggle(R.drawable.lc_play, "Show media player", "While playing music", prefs.getBoolean("wMedia", true), tog("wMedia", true))
             .toggle(R.drawable.lc_battery_medium, "Show battery percentage", null, prefs.getBoolean("showBattery", false), tog("showBattery", false))
             .toggle(R.drawable.lc_music, "Music button", "In the bottom bar: tap to pause, slide for next / previous / mute", prefs.getBoolean("mediaButton", true), tog("mediaButton", true))
@@ -710,6 +719,96 @@ class LauncherActivity : Activity() {
                     4 -> e.putInt("clockSize", 0)
                 }
                 e.apply(); rebuild()
+            }
+        }
+        sh.show()
+    }
+
+    // ------------------------------------------------------------------ mutarea widget-urilor (unde încep aplicațiile)
+
+    /** Pune începutul listei de favorite la înălțimea aleasă (favTop, ‰ din înălțimea ecranului). */
+    private fun applyFavTop(pm: Int = prefs.getInt("favTop", -1)) {
+        if (pm < 0 || root.height == 0) return
+        val target = pm / 1000f * root.height
+        val lp = topSpace.layoutParams as LinearLayout.LayoutParams
+        val loc = IntArray(2); val rl = IntArray(2)
+        favList.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
+        val now = (loc[1] - rl[1]).toFloat()
+        val h = (lp.height + (target - now)).toInt().coerceAtLeast(0)
+        if (kotlin.math.abs(h - lp.height) > 1) { lp.weight = 0f; lp.height = h; topSpace.requestLayout() }
+    }
+
+    /**
+     * Ca în Niagara: o bară pe ecranul principal arată unde încep aplicațiile; o tragi în sus sau în jos.
+     * Deasupra ei stau ceasul și widget-urile.
+     */
+    private fun moveWidgets() {
+        closeDrawer()
+        val loc = IntArray(2); val rl = IntArray(2)
+        favList.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
+        var y = (loc[1] - rl[1]).toFloat()
+        val ov = FrameLayout(this).apply { setBackgroundColor(0x55000000); elevation = 27 * d; isClickable = true }
+        val line = View(this).apply { setBackgroundColor(0xFF34C759.toInt()) }
+        val pill = TextView(this).apply {
+            text = "⇕  Apps start here"; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = GradientDrawable().apply { setColor(0xFF13885B.toInt()); cornerRadius = 22 * d }
+        }
+        ov.addView(line, FrameLayout.LayoutParams(-1, dp(3)))
+        ov.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
+        fun place() {
+            line.translationY = y - dp(1)
+            pill.translationY = y - dp(22)
+        }
+        place()
+        // jos: gata, adaugă, elimină
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun b(label: String, primary: Boolean, f: () -> Unit) = btns.addView(TextView(this).apply {
+            text = label; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply { setColor(if (primary) 0xFF13885B.toInt() else 0xE6232428.toInt()); cornerRadius = 22 * d }
+            setOnClickListener { f() }
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5); marginEnd = dp(5) })
+        b("Reset", false) { prefs.edit().remove("favTop").apply(); root.removeView(ov); rebuild() }
+        b("Remove widgets", false) { root.removeView(ov); removeWidgetsSheet() }
+        b("Add", false) { root.removeView(ov); pickWidget() }
+        b("Done", true) { root.removeView(ov) }
+        ov.addView(btns, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = insetBot + dp(20) })
+        ov.addView(TextView(this).apply {
+            text = "Drag anywhere to move where the apps start"; textSize = 13f; setTextColor(0xCCFFFFFF.toInt()); gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = insetBot + dp(80) })
+        ov.setOnTouchListener { _, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN || e.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
+                val maxY = root.height - insetBot - dp(160).toFloat()
+                y = e.y.coerceIn(insetTop + dp(40).toFloat(), maxY)
+                place()
+                val pm = (y / root.height * 1000).toInt()
+                prefs.edit().putInt("favTop", pm).apply()
+                (topSpace.layoutParams as LinearLayout.LayoutParams).weight = 0f
+                (bottomSpace.layoutParams as LinearLayout.LayoutParams).weight = 1f
+                applyFavTop(pm)
+            }
+            true
+        }
+        root.addView(ov, FrameLayout.LayoutParams(-1, -1))
+        root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun removeWidgetsSheet() {
+        val ids = widgetIds()
+        val awm = android.appwidget.AppWidgetManager.getInstance(this)
+        val sh = Sheet(this).title("Remove widgets", if (ids.isEmpty()) "No widgets from other apps yet" else "Tap a widget to remove it")
+        for (id in ids) {
+            val info = awm.getAppWidgetInfo(id)
+            val label = info?.loadLabel(packageManager) ?: "Widget"
+            val ic = info?.let { runCatching { packageManager.getApplicationIcon(it.provider.packageName) }.getOrNull() }
+            sh.item(R.drawable.lc_trash_2, label, info?.provider?.packageName?.let { p ->
+                runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
+            }, drawable = ic) {
+                setWidgetIds(widgetIds() - id)
+                runCatching { host.deleteAppWidgetId(id) }
+                buildHostedWidgets()
             }
         }
         sh.show()
@@ -1375,7 +1474,7 @@ class LauncherActivity : Activity() {
         // antetul cu litera mică nu se vede cât ții degetul (litera e în cercul mare); locul lui rămâne,
         // ca la ridicarea degetului lista completă să aibă antetul exact acolo
         panel.addView(letterHeader().apply { text = letter; visibility = View.INVISIBLE }, LinearLayout.LayoutParams(-1, -2))
-        val maxRows = ((root.height - insetTop - insetBot - dp(160)) / rowH).coerceIn(3, 10)
+        val maxRows = ((root.height * (1 - st.panelTop / 100f) - headH - insetBot - dp(24)) / rowH).toInt().coerceIn(3, 14)
         // rândurile se refolosesc (schimbarea literei e instantanee, fără vederi noi)
         val isz = if (st.listIcon > 0) st.listIcon else 44
         for ((k, a) in panelApps.take(maxRows).withIndex()) {
@@ -1402,10 +1501,9 @@ class LauncherActivity : Activity() {
         val h = headH + minOf(panelApps.size, maxRows) * rowH
         val loc = IntArray(2); root.getLocationOnScreen(loc)
         // nu sub cercul mare cu litera (sus în stânga) și nu sub marginile ecranului
-        val minTop = maxOf(insetTop + st.topOffsetPx(root.height) + dp(16),
-            if (st.bubble) insetTop + dp(16) + dp(92) + dp(10) else 0).toFloat()
-        val maxTop = (root.height - insetBot - dp(80) - h).toFloat().coerceAtLeast(minTop)
-        panelTop = (fingerY - loc[1] - h / 2f).coerceIn(minTop, maxTop)
+        // lista literei începe mereu la aceeași înălțime (implicit 30% din ecran), sus rămâne gol
+        panelTop = maxOf(root.height * st.panelTop / 100f, (insetTop + st.topOffsetPx(root.height) + dp(8)).toFloat())
+        placeBubble()
         panel.translationY = panelTop
         if (panel.visibility != View.VISIBLE) {
             drawerUnder = drawer.visibility == View.VISIBLE
@@ -1467,11 +1565,21 @@ class LauncherActivity : Activity() {
     /** „Listă” (implicit, ca în Niagara): bara derulează lista completă. „Panou”: alegi direct din panou. */
     private fun listMode() = prefs.getString("alphaMode2", "letter") == "list"
 
+    /** Cercul cu litera: chiar deasupra listei literei (în locul antetului mic), sau sus dacă nu e listă. */
+    private fun placeBubble() {
+        val lp = letterBubble.layoutParams as FrameLayout.LayoutParams
+        val st = style ?: HomeStyle(this)
+        lp.leftMargin = dp(st.side) + dp(8)
+        lp.topMargin = if (!listMode() && panelTop > 0) (panelTop + headH - dp(64) - dp(6)).toInt().coerceAtLeast(insetTop + dp(8))
+            else insetTop + dp(16)
+        letterBubble.layoutParams = lp
+    }
+
     private fun showBubble(l: String) {
         val st = style ?: HomeStyle(this)
         if (!st.bubble) return
         letterBubble.text = l
-        (letterBubble.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + dp(16)
+        placeBubble()
         if (letterBubble.visibility != View.VISIBLE) {
             letterBubble.visibility = View.VISIBLE
             letterBubble.scaleX = 0.4f; letterBubble.scaleY = 0.4f; letterBubble.alpha = 0f
@@ -1490,7 +1598,7 @@ class LauncherActivity : Activity() {
         adapter.setActive(l)
         // litera ajunge sub cercul mare din stânga sus, nu sub el
         val st = style ?: HomeStyle(this)
-        val under = if (st.bubble) (insetTop + dp(16) + dp(92) + dp(8) - drawer.paddingTop).coerceAtLeast(0) else 0
+        val under = if (st.bubble) (insetTop + dp(16) + dp(64) + dp(8) - drawer.paddingTop).coerceAtLeast(0) else 0
         listView.setSelectionFromTop(adapter.positionOf(l), under)
     }
 
