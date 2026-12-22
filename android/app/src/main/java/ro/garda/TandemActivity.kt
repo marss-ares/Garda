@@ -205,7 +205,9 @@ class TandemActivity : Activity() {
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
         if (icon != null) {
-            setCompoundDrawablesRelative(ico(icon, cSub), null, null, null)
+            // doar iconiță: o punem deasupra (așa stă centrată); cu text: în stânga textului
+            if (label.isEmpty()) setCompoundDrawablesRelative(null, ico(icon, cSub), null, null)
+            else setCompoundDrawablesRelative(ico(icon, cSub), null, null, null)
             compoundDrawablePadding = if (label.isEmpty()) 0 else dp(6)
         }
         setPadding(dp(6), dp(11), dp(6), dp(11))
