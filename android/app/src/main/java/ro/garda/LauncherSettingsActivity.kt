@@ -344,6 +344,7 @@ class LauncherSettingsActivity : Activity() {
         switch(home, "Alphabet follows your finger", "alphaFollow2", false, R.drawable.lc_move_vertical,
             { if (it) "Put your finger anywhere on the edge: the letters center there, small moves reach all of them" else "Letters stay in a fixed place" })
         slider(home, "Alphabet height", "alphaHeight2", 55, 25, 100, "%")
+        slider(home, "Finger distance per letter (higher = calmer)", "alphaSlow", 200, 100, 400, "%")
         slider(home, "Alphabet touch area (from the right edge)", "alphaTouch", 34, 16, 120, "dp")
         slider(home, "Alphabet position (top → bottom)", "alphaPos2", 100, 0, 100, "%")
 

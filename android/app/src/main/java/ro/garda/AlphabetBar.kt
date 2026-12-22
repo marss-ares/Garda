@@ -61,6 +61,13 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     var follow = true
     /** Lățimea zonei de atingere de pe marginea din dreapta (dp). */
     var touchDp = 34f
+    /** De câte ori mai mult trebuie mișcat degetul pentru o literă (2 = dublu, mai calm). */
+    var slow = 2f
+    private var downY = 0f
+    private var downIdx = 0
+    private var curIdx = 0
+    private var posF = 0f
+    private var lastT = 0L
     private var anchorY = -1f
 
     private fun span() = inner() * bandHeight.coerceIn(0.2f, 1f)
@@ -151,23 +158,35 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; colTop = -1f; if (amount == 0f) { shownY = e.y; shownX = e.x } }
-                moveColumn(e.y)
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) shownTop = colTop
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { moveColumn(e.y); shownTop = colTop }
                 anchorY = -1f
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touching = true
-                fingerY = e.y
                 fingerX = e.x
                 // cât timp degetul e pe jumătatea din dreapta (pe arc), alegem litera după înălțime;
                 // mai la stânga alege launcher-ul aplicația din listă
                 run {
-                    val l = letters[indexAt(e.y)]
+                    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                        downY = e.y; downIdx = indexAt(e.y); posF = downIdx + 0.5f; lastT = e.eventTime
+                    } else {
+                        // mișcare lentă = de [slow] ori mai mult drum pe literă (micro-mișcările nu schimbă litera);
+                        // mișcare rapidă = normal, ca să ajungi repede de la A la Z
+                        val dy = e.y - downY
+                        val dt = (e.eventTime - lastT).coerceAtLeast(1)
+                        val speed = kotlin.math.abs(dy) / dt * 1000f / d // dp/s
+                        val f = if (speed > 900f) 1f else slow.coerceAtLeast(1f)
+                        posF = (posF + dy / (step() * f)).coerceIn(0f, letters.size - 0.001f)
+                        downY = e.y; lastT = e.eventTime
+                    }
+                    curIdx = posF.toInt().coerceIn(0, letters.size - 1)
+                    val l = letters[curIdx]
                     if (l != current) {
                         current = l
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onLetter?.invoke(l, sy)
                     }
                 }
+                fingerY = top() + step() * (curIdx + 0.5f)
                 onMove?.invoke(sx, sy)
                 invalidate()
             }

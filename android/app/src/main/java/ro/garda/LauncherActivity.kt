@@ -513,6 +513,7 @@ class LauncherActivity : Activity() {
         bar.bandCenter = st.alphaPos / 100f
         bar.follow = st.alphaFollow
         bar.touchDp = st.alphaTouch.toFloat()
+        bar.slow = st.alphaSlow / 100f
         val size = st.textSize.toFloat()
         val icons = st.iconSize > 0
         val favs = AppRepo.favorites(this)
@@ -1511,8 +1512,9 @@ class LauncherActivity : Activity() {
                 Tween.prop(drawer, "a", 1f, dur(200)); Tween.prop(drawer, "y", 0f, dur(220), Tween.DECEL)
             }
         }
-        // în listă nu se vede deloc ecranul principal în spate (doar imaginea de fundal)
+        // în listă nu se vede deloc ecranul principal în spate (doar imaginea de fundal), nici bara de jos
         home.visibility = View.INVISIBLE
+        bottom.visibility = View.INVISIBLE
         bar.idleVisible = true
         drawer.visibility = View.VISIBLE
         fab.visibility = View.VISIBLE
@@ -1530,6 +1532,7 @@ class LauncherActivity : Activity() {
         drawer.visibility = View.GONE
         fab.visibility = View.GONE
         home.visibility = View.VISIBLE
+        bottom.visibility = View.VISIBLE
         bar.idleVisible = (style ?: HomeStyle(this)).lettersOnHome
         if (!this::quick.isInitialized || quick.visibility != View.VISIBLE) blurHome(false)
         panel.visibility = View.GONE
