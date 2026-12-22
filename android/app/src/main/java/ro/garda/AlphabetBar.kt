@@ -117,7 +117,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         // dacă tragi degetul spre stânga, toată coloana vine după el
         val depth0 = if (arc) minOf(width * 0.26f, 120 * d) else 40 * d
         val idleX = width - 14 * d
-        val wantBase = minOf(idleX, shownX - 64 * d + depth0)
+        val wantBase = minOf(idleX, shownX - 104 * d + depth0)
         val pullX = (wantBase - idleX) * amount
         val moving = kotlin.math.abs((if (touching) fingerX else width.toFloat()) - shownX) > 0.5f || kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target || shownTop != wantTop
         if (moving) postInvalidateOnAnimation() else lastFrame = 0L
@@ -144,6 +144,8 @@ class AlphabetBar(ctx: Context) : View(ctx) {
                 col = if (amount > 0.5f) color else col
             }
             paint.textSize = size
+            // litera curentă iese puțin în față (spre stânga), ca să nu se suprapună cu vecinele mărite
+            if (amount > 0f && l == current) x -= 22 * d * amount
             if (touching && l == current) {
                 // litera curentă: mai mare, într-un cerc colorat
                 bubblePaint.color = accent

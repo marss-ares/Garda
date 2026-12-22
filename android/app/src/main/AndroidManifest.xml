@@ -99,9 +99,20 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
+            android:name=".SimpleWidget"
+            android:exported="false"
+            android:label="Tandem buttons">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_simple_info" />
+        </receiver>
+        <receiver
             android:name=".StatusWidget"
             android:exported="false"
-            android:label="Garda">
+            android:label="Tandem details">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

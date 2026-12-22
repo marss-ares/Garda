@@ -439,7 +439,7 @@ class LauncherSettingsActivity : Activity() {
                 setOnClickListener { chooseAction(g, gName) }
             }
             r.addView(text(gName, 14f, th.sub), LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text) },
+            r.addView(ImageView(this).apply { Actions.setIcon(this, Actions.get(this@LauncherSettingsActivity, g), th.text) },
                 LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
             r.addView(text(label, 14f))
             ab.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -549,7 +549,7 @@ class LauncherSettingsActivity : Activity() {
             }
             r.addView(text(sh.glyph, 22f).apply { gravity = Gravity.CENTER; minWidth = dp(36) })
             r.addView(text(sh.label, 14f, th.sub).apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(th.text) },
+            r.addView(ImageView(this).apply { Actions.setIcon(this, Gestures.action(this@LauncherSettingsActivity, sh.id), th.text) },
                 LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
             r.addView(text(label, 14f))
             gs.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })

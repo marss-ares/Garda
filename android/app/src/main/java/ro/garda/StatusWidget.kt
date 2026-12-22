@@ -32,6 +32,7 @@ class StatusWidget : AppWidgetProvider() {
         const val ACTION_ROTATE = "ro.garda.ROTATE"
 
         fun updateAll(ctx: Context) {
+            SimpleWidget.updateAll(ctx) // și widget-ul simplu, cu butoane mari
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, StatusWidget::class.java))
             if (ids.isEmpty()) return

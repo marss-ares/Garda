@@ -50,6 +50,17 @@ object Actions {
         return d.label to d.icon
     }
 
+    /** Iconița aplicației, dacă acțiunea deschide o aplicație (altfel null: se folosește iconița acțiunii). */
+    fun appIcon(action: String): android.graphics.drawable.Drawable? =
+        if (action.startsWith("app:")) AppRepo.find(action.removePrefix("app:"))?.icon else null
+
+    /** Pune în [iv] iconița acțiunii: a aplicației (colorată) sau simbolul acțiunii (alb / [tint]). */
+    fun setIcon(iv: android.widget.ImageView, action: String, tint: Int = android.graphics.Color.WHITE) {
+        val app = appIcon(action)
+        if (app != null) { iv.setImageDrawable(app); iv.imageTintList = null }
+        else { iv.setImageResource(describe(iv.context, action).second); iv.imageTintList = android.content.res.ColorStateList.valueOf(tint) }
+    }
+
     /** Execută acțiunea. [launcher] tratează ce ține de ecranul principal (căutare, listă, panou). */
     fun run(a: Activity, action: String, launcher: (String) -> Unit) {
         fun start(i: Intent): Boolean = runCatching { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

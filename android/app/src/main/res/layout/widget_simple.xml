@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget Tandem simplu: butoane mari, fără cifre tehnice. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/wsimple_bg" android:orientation="vertical" android:padding="10dp">
+    <LinearLayout android:id="@+id/s_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingBottom="4dp">
+        <ImageView android:id="@+id/s_dot" android:layout_width="10dp" android:layout_height="10dp" android:src="@drawable/widget_dot" />
+        <TextView android:id="@+id/s_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:text="Tandem" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/s_state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Off" android:textColor="#B3FFFFFF" android:textSize="13sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/s_power" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_power_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_power" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_power_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Connect" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/s_sound" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_sound_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_volume_2" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_sound_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="PC sound" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/s_mic" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_mic_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_mic" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_mic_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Microphone" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/s_kb" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_kb_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_keyboard" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_kb_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Type on PC" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/s_out" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_out_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_monitor_up" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_out_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Send copied" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/s_in" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="4dp" android:background="@drawable/wsimple_tile" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/s_in_i" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/lc_monitor_down" android:tint="#FFFFFF" />
+            <TextView android:id="@+id/s_in_t" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Get copied" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

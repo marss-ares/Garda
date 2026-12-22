@@ -1193,7 +1193,7 @@ class LauncherActivity : Activity() {
     private fun setActionIcon(iv: ImageView, st: HomeStyle) {
         when (st.actionIcon) {
             "garda" -> { iv.setImageResource(R.drawable.ic_garda_mono); iv.imageTintList = null }
-            "tap" -> { iv.setImageResource(Actions.describe(this, Actions.get(this, "act_tap")).second); iv.imageTintList = ColorStateList.valueOf(Color.WHITE) }
+            "tap" -> Actions.setIcon(iv, Actions.get(this, "act_tap"))
             else -> {
                 val id = resources.getIdentifier(st.actionIcon, "drawable", packageName)
                 iv.setImageResource(if (id != 0) id else R.drawable.ic_garda_mono)
@@ -1221,8 +1221,11 @@ class LauncherActivity : Activity() {
     private var hintView: FrameLayout? = null
     private val hintBubbles = HashMap<String, View>()
 
+    /** Iconițele aplicațiilor pentru direcțiile schemei (dacă acțiunea e o aplicație). */
+    private val hintApps = HashMap<String, android.graphics.drawable.Drawable?>()
+
     private fun showActionHint() = showHint(actionBtn, listOf("act_left", "act_up", "act_diag").map { g ->
-        val (label, icon) = Actions.describe(this, Actions.get(this, g)); Triple(g, label, icon)
+        val (label, icon) = Actions.describe(this, Actions.get(this, g)); hintApps[g] = Actions.appIcon(Actions.get(this, g)); Triple(g, label, icon)
     })
 
     /** Schema cu opțiunile din jurul unui buton: stânga, sus, diagonală (cheile act_left/act_up/act_diag). */
@@ -1252,8 +1255,9 @@ class LauncherActivity : Activity() {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 addView(ImageView(context).apply {
-                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
-                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    val app = if (anchor === actionBtn) hintApps[g] else null
+                    if (app != null) { setImageDrawable(app); setPadding(dp(8), dp(8), dp(8), dp(8)) }
+                    else { setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE); setPadding(dp(14), dp(14), dp(14), dp(14)) }
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF2A2B30.toInt()); setStroke(dp(1), 0x33FFFFFF) }
                 }, LinearLayout.LayoutParams(dp(54), dp(54)))
                 addView(TextView(context).apply { text = label; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) },
@@ -1322,7 +1326,8 @@ class LauncherActivity : Activity() {
                     MorphOverlay.Frame(android.graphics.RectF(cx - rad, cy - rad, cx + rad, cy + rad), rad))
             }
         }
-        val icon = resources.getDrawable(Actions.describe(this, action).second, theme).mutate().apply { setTint(Color.WHITE) }
+        val icon = Actions.appIcon(action)?.constantState?.newDrawable()?.mutate()
+            ?: resources.getDrawable(Actions.describe(this, action).second, theme).mutate().apply { setTint(Color.WHITE) }
         val step = st.dur(if (gesture == "act_tap") 340 else 200)
         morph.play(frames, step, icon) {
             if (action in setOf("search", "apps", "quick")) {
