@@ -14,6 +14,10 @@ class HomeStyle(ctx: Context) {
     val side = p.getInt("sidePad", 20)              // dp marginea din stânga
     val weight = p.getInt("favWeight", 1)           // 0 subțire, 1 normal, 2 gros
     val clockSize = p.getInt("clockSize", 64)       // sp, 0 = ascuns
+    val dateSize = p.getInt("dateSize", 15)         // sp
+    val listText = p.getInt("listSize", 19)         // sp, lista cu toate aplicațiile
+    val listIcon = p.getInt("listIcon", 38)         // dp, 0 = fără
+    val letterSize = p.getInt("letterSize", 10)     // dp, literele din bară
     val showDate = p.getBoolean("showDate", true)
     val lettersOnHome = p.getBoolean("lettersHome", true)
     val usableTop = p.getInt("usableTop", 0)        // % de sus ignorat (ecran stricat sus)

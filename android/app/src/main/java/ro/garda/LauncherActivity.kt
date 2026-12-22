@@ -194,7 +194,7 @@ class LauncherActivity : Activity() {
                 (style ?: HomeStyle(this@LauncherActivity)).reach && drawer.visibility != View.VISIBLE &&
                     quick.visibility != View.VISIBLE && !favScroll.canScrollVertically(-1)
             }
-            onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f) }
+            onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f); bottom.translationY = home.translationY }
             onPullEnd = { dy -> pullEnd(dy) }
         }
 
@@ -225,8 +225,9 @@ class LauncherActivity : Activity() {
 
         // jos: setări + Tandem
         bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        home.addView(bottom, LinearLayout.LayoutParams(-1, dp(52)))
         root.addView(home, FrameLayout.LayoutParams(-1, -1))
+        // bara de jos stă pe toată lățimea: setările la stânga și butonul de acțiune la dreapta, la aceeași distanță de margine
+        root.addView(bottom, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
 
         // panoul cu aplicațiile literei (apare lângă deget)
         panel = LinearLayout(this).apply {
@@ -348,18 +349,28 @@ class LauncherActivity : Activity() {
 
     private fun resetReach() {
         root.removeCallbacks(reachReset)
-        if (this::home.isInitialized && home.translationY != 0f) home.animate().translationY(0f).setDuration(220).start()
+        if (this::home.isInitialized && home.translationY != 0f) {
+            home.animate().translationY(0f).setDuration(220).start()
+            bottom.animate().translationY(0f).setDuration(220).start()
+        }
     }
 
     /** Marginile ecranului + zona de sus ignorată (ecran stricat sus) + marginea aleasă. */
     private fun applyInsets() {
         val st = style ?: HomeStyle(this)
         val off = st.topOffsetPx(root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels)
-        home.setPadding(dp(st.side), insetTop + off + dp(16), dp(40), insetBot + dp(10))
+        home.setPadding(dp(st.side), insetTop + off + dp(16), dp(40), insetBot + dp(10) + dp(64))
+        bottom.setPadding(dp(st.side), 0, dp(st.side), 0)
+        (bottom.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(10)
+        // bara de litere se oprește deasupra barei de jos, ca butonul de acțiune să primească atingerea
+        (bar.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBot + dp(74)
+        bar.letterSizeDp = st.letterSize.toFloat()
+        date.textSize = st.dateSize.toFloat()
+        bottom.requestLayout()
         quick.setPadding(dp(20), insetTop + off + dp(20), dp(20), insetBot + dp(20))
         quick.gravity = if (off > 0) Gravity.BOTTOM else Gravity.TOP
         drawer.setPadding(dp(16), insetTop + off + dp(12), dp(40), insetBot)
-        bar.setPadding(0, insetTop + off, 0, insetBot)
+        bar.setPadding(0, insetTop + off, 0, 0)
     }
 
     private fun tinted(res: Int, color: Int) = resources.getDrawable(res, theme).mutate().apply {
@@ -991,8 +1002,12 @@ class LauncherActivity : Activity() {
                 addView(ImageView(context), LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(18) })
                 addView(TextView(context).apply { textSize = 19f; setTextColor(Color.WHITE); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
             }
-            (row.getChildAt(0) as ImageView).setImageDrawable(a.icon)
-            (row.getChildAt(1) as TextView).text = a.label
+            val st = style ?: HomeStyle(this@LauncherActivity)
+            val iv = row.getChildAt(0) as ImageView
+            iv.visibility = if (st.listIcon > 0) View.VISIBLE else View.GONE
+            (iv.layoutParams as LinearLayout.LayoutParams).apply { width = dp(st.listIcon); height = dp(st.listIcon) }
+            iv.setImageDrawable(a.icon)
+            (row.getChildAt(1) as TextView).apply { text = a.label; textSize = st.listText.toFloat() }
             return row
         }
     }

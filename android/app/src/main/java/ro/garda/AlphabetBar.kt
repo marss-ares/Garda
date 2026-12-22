@@ -20,6 +20,9 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     /** Literele se văd și când nu le atingi (altfel apar doar la atingere). */
     var idleVisible = true
         set(v) { field = v; invalidate() }
+    /** Mărimea literelor în repaus (dp). */
+    var letterSizeDp = 10f
+        set(v) { field = v; invalidate() }
     var color = 0xFFECECEC.toInt()
     var accent = 0xFFA8B0BC.toInt()
 
@@ -53,7 +56,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         if (letters.isEmpty()) return
         if (!touching && !idleVisible) return
         val st = step()
-        val base = minOf(10 * d, st * 0.75f)
+        val base = minOf(letterSizeDp * d, st * 0.85f)
         for ((i, l) in letters.withIndex()) {
             val cy = top() + st * (i + 0.5f)
             var x = width - 14 * d

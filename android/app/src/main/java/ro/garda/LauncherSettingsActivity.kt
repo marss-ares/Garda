@@ -214,7 +214,7 @@ class LauncherSettingsActivity : Activity() {
         })
         if (st.showDate) col.addView(TextView(this).apply {
             text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.ENGLISH).format(java.util.Date()).replaceFirstChar { it.uppercase() }
-            textSize = 14f; setTextColor(0xCCFFFFFF.toInt())
+            textSize = st.dateSize.toFloat(); setTextColor(0xCCFFFFFF.toInt())
         })
         col.addView(View(this), LinearLayout.LayoutParams(-1, 0, st.align.toFloat().coerceAtLeast(0.001f)))
         val favs = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this).take(5)
@@ -440,6 +440,10 @@ class LauncherSettingsActivity : Activity() {
         slider(look, "List position (top → center → bottom)", "favAlign", 100, 0, 100, "%")
         slider(look, "Left margin", "sidePad", 20, 0, 96, "dp")
         slider(look, "Clock size (0 = hidden)", "clockSize", 64, 0, 110, "sp")
+        slider(look, "Date size", "dateSize", 15, 10, 28, "sp")
+        slider(look, "App list: text size", "listSize", 19, 12, 32, "sp")
+        slider(look, "App list: icon size (0 = none)", "listIcon", 38, 0, 64, "dp")
+        slider(look, "Alphabet letter size", "letterSize", 10, 7, 20, "dp")
         look.addView(text("Font weight", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val wsel = lp.getInt("favWeight", 1)
         chips(look, listOf("Thin", "Normal", "Bold").mapIndexed { i, n -> n to (i == wsel) }) { lp.edit().putInt("favWeight", it).apply(); build() }
