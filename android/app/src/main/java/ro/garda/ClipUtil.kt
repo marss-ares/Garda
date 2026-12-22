@@ -21,20 +21,20 @@ object ClipUtil {
      */
     fun sendPhoneClipboard(ctx: Context, c: Control): String {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 } ?: return "Clipboard-ul telefonului e gol"
+        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 } ?: return "The phone clipboard is empty"
         val item = clip.getItemAt(0)
         val uri = item.uri
         val isImage = uri != null && (clip.description.hasMimeType("image/*") ||
             ctx.contentResolver.getType(uri)?.startsWith("image/") == true)
         if (isImage) {
-            val png = runCatching { toPng(ctx, uri!!) }.getOrNull() ?: return "Nu pot citi imaginea din clipboard"
+            val png = runCatching { toPng(ctx, uri!!) }.getOrNull() ?: return "Can't read the image from the clipboard"
             c.sendImage("image/png", png)
-            return "Imagine trimisă la PC (${png.size / 1024} KB)"
+            return "Image sent to PC (${png.size / 1024} KB)"
         }
         val t = item.coerceToText(ctx)?.toString()
-        if (t.isNullOrEmpty()) return "Clipboard-ul telefonului e gol"
+        if (t.isNullOrEmpty()) return "The phone clipboard is empty"
         c.sendClipboard(t)
-        return "Trimis la PC"
+        return "Sent to PC"
     }
 
     /** Imaginea ca PNG (aplicațiile de pe Linux lipesc cel mai sigur PNG), micșorată dacă e uriașă. */
@@ -48,7 +48,7 @@ object ClipUtil {
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE) sample *= 2
         val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: throw IllegalStateException("imagine necunoscută")
+            ?: throw IllegalStateException("unknown image")
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         bmp.recycle()
@@ -72,13 +72,13 @@ object ClipUtil {
             }
         }
         val uri = runCatching { cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
-            ?: return "Nu pot salva imaginea (pe Android 8–9 trebuie permisiunea de stocare)"
+            ?: return "Can't save the image (Android 8–9 needs storage permission)"
         cr.openOutputStream(uri)!!.use { it.write(data) }
         if (Build.VERSION.SDK_INT >= 29) {
             cr.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         }
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newUri(cr, "Imagine de la PC", uri))
-        return "Imagine de la PC în clipboard (salvată și în Galerie › Garda)"
+        cm.setPrimaryClip(ClipData.newUri(cr, "Image from PC", uri))
+        return "Image from PC in clipboard (also saved in Gallery › Garda)"
     }
 }

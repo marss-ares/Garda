@@ -38,8 +38,8 @@ object Weather {
                 var lon = p.getFloat("weatherLon", Float.NaN)
                 var name = p.getString("weatherName", city)!!
                 if (lat.isNaN() || p.getString("weatherGeoFor", "") != city) {
-                    val g = get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ro&name=" + URLEncoder.encode(city, "UTF-8"))
-                    val res = g.optJSONArray("results")?.optJSONObject(0) ?: error("Orașul „$city” nu a fost găsit")
+                    val g = get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=" + URLEncoder.encode(city, "UTF-8"))
+                    val res = g.optJSONArray("results")?.optJSONObject(0) ?: error("City \"$city\" not found")
                     lat = res.getDouble("latitude").toFloat(); lon = res.getDouble("longitude").toFloat()
                     name = res.optString("name", city)
                     p.edit().putFloat("weatherLat", lat).putFloat("weatherLon", lon).putString("weatherName", name).putString("weatherGeoFor", city).apply()
@@ -71,14 +71,14 @@ object Weather {
 
     /** Codurile WMO -> text în română + iconiță Lucide. */
     fun describe(code: Int): Pair<String, Int> = when (code) {
-        0 -> "Senin" to R.drawable.lc_sun
-        1, 2 -> "Parțial noros" to R.drawable.lc_cloud_sun
-        3 -> "Înnorat" to R.drawable.lc_cloud
-        45, 48 -> "Ceață" to R.drawable.lc_cloud_fog
-        51, 53, 55, 56, 57 -> "Burniță" to R.drawable.lc_cloud_drizzle
-        61, 63, 65, 66, 67, 80, 81, 82 -> "Ploaie" to R.drawable.lc_cloud_rain
-        71, 73, 75, 77, 85, 86 -> "Ninsoare" to R.drawable.lc_cloud_snow
-        95, 96, 99 -> "Furtună" to R.drawable.lc_cloud_lightning
+        0 -> "Clear" to R.drawable.lc_sun
+        1, 2 -> "Partly cloudy" to R.drawable.lc_cloud_sun
+        3 -> "Cloudy" to R.drawable.lc_cloud
+        45, 48 -> "Fog" to R.drawable.lc_cloud_fog
+        51, 53, 55, 56, 57 -> "Drizzle" to R.drawable.lc_cloud_drizzle
+        61, 63, 65, 66, 67, 80, 81, 82 -> "Rain" to R.drawable.lc_cloud_rain
+        71, 73, 75, 77, 85, 86 -> "Snow" to R.drawable.lc_cloud_snow
+        95, 96, 99 -> "Thunderstorm" to R.drawable.lc_cloud_lightning
         else -> "—" to R.drawable.lc_cloud
     }
 }
@@ -103,11 +103,11 @@ object Countdowns {
     /** „3 zile 4 ore”, „5 ore 10 min”, „a trecut”. */
     fun left(at: Long): String {
         val ms = at - System.currentTimeMillis()
-        if (ms <= 0) return "a sosit"
+        if (ms <= 0) return "now"
         val m = ms / 60_000
         val d = m / (60 * 24); val h = (m / 60) % 24; val mm = m % 60
         return when {
-            d > 0 -> "$d ${if (d == 1L) "zi" else "zile"} $h h"
+            d > 0 -> "$d ${if (d == 1L) "day" else "days"} $h h"
             h > 0 -> "$h h $mm min"
             else -> "$mm min"
         }

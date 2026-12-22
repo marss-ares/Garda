@@ -60,6 +60,6 @@ object Engine {
     fun pcLabel(ctx: Context): String {
         val p = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)
         val host = current?.stats?.currentHost?.ifEmpty { null } ?: p.getString("ip", "")!!
-        return p.getString("name_$host", null) ?: host.ifEmpty { "niciun PC" }
+        return p.getString("name_$host", null) ?: host.ifEmpty { "no PC" }
     }
 }

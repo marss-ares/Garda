@@ -248,7 +248,7 @@ class LauncherActivity : Activity() {
             isClickable = true
         }
         search = EditText(this).apply {
-            hint = "Caută aplicații"
+            hint = "Search apps"
             setHintTextColor(th.dim)
             setTextColor(th.text)
             textSize = 18f
@@ -369,7 +369,7 @@ class LauncherActivity : Activity() {
     private fun updateClock() {
         val now = Date()
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-        date.text = SimpleDateFormat("EEEE, d MMMM", Locale("ro")).format(now).replaceFirstChar { it.uppercase() }
+        date.text = SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(now).replaceFirstChar { it.uppercase() }
     }
 
     private fun openClockApp() {
@@ -397,7 +397,7 @@ class LauncherActivity : Activity() {
         val icons = st.iconSize > 0
         val favs = AppRepo.favorites(this)
         if (favs.isEmpty()) {
-            favList.addView(tv("Nicio aplicație favorită.\nTrage cu degetul pe marginea din dreapta și ține apăsat pe o aplicație ca s-o adaugi.", 15f, subOnWall)
+            favList.addView(tv("No favorite apps yet.\nSlide along the right edge and long-press an app to add it.", 15f, subOnWall)
                 .apply { setPadding(0, dp(8), 0, dp(8)) })
         }
         for (a in favs) favList.addView(appRow(a, size, icons, true))
@@ -421,7 +421,7 @@ class LauncherActivity : Activity() {
                 setImageResource(R.drawable.lc_monitor)
                 imageTintList = ColorStateList.valueOf(if (connected) GREEN else subOnWall)
             }, LinearLayout.LayoutParams(dp(20), dp(20)))
-            t.addView(tv(if (connected) "Tandem · conectat" else "Tandem", 14f, textOnWall).apply { setPadding(dp(8), 0, 0, 0) })
+            t.addView(tv(if (connected) "Tandem · connected" else "Tandem", 14f, textOnWall).apply { setPadding(dp(8), 0, 0, 0) })
             bottom.addView(t, LinearLayout.LayoutParams(-2, dp(44)).apply { marginStart = dp(10) })
         }
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -484,7 +484,7 @@ class LauncherActivity : Activity() {
         if (prefs.getBoolean("wAlarm", true)) {
             val am = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
             am.nextAlarmClock?.let {
-                info.addView(infoLine(R.drawable.lc_alarm_clock, "Alarmă " + SimpleDateFormat("EEE HH:mm", Locale("ro")).format(Date(it.triggerTime))))
+                info.addView(infoLine(R.drawable.lc_alarm_clock, "Alarm " + SimpleDateFormat("EEE HH:mm", Locale.ENGLISH).format(Date(it.triggerTime))))
             }
         }
 
@@ -601,9 +601,9 @@ class LauncherActivity : Activity() {
             "${p.loadLabel(packageManager)}" + (app?.let { " · $it" } ?: "")
         }.toTypedArray()
         android.app.AlertDialog.Builder(this)
-            .setTitle("Adaugă widget")
+            .setTitle("Add widget")
             .setItems(labels) { _, i -> bindWidget(providers[i]) }
-            .setNegativeButton("Renunță", null)
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
@@ -695,14 +695,14 @@ class LauncherActivity : Activity() {
             r.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(col) })
             box.addView(r)
         }
-        item(if (fav) R.drawable.lc_star_off else R.drawable.lc_star, if (fav) "Scoate din favorite" else "Adaugă la favorite") { AppRepo.toggleFavorite(this, a) }
+        item(if (fav) R.drawable.lc_star_off else R.drawable.lc_star, if (fav) "Remove from favorites" else "Add to favorites") { AppRepo.toggleFavorite(this, a) }
         if (inFavorites) {
-            item(R.drawable.lc_arrow_up, "Mută mai sus") { AppRepo.moveFavorite(this, a, -1) }
-            item(R.drawable.lc_arrow_down, "Mută mai jos") { AppRepo.moveFavorite(this, a, +1) }
+            item(R.drawable.lc_arrow_up, "Move up") { AppRepo.moveFavorite(this, a, -1) }
+            item(R.drawable.lc_arrow_down, "Move down") { AppRepo.moveFavorite(this, a, +1) }
         }
-        item(R.drawable.lc_eye_off, "Ascunde din listă") { AppRepo.setHidden(this, a, true) }
-        item(R.drawable.lc_info, "Info aplicație") { AppRepo.openInfo(this, a) }
-        item(R.drawable.lc_trash_2, "Dezinstalează", true) {
+        item(R.drawable.lc_eye_off, "Hide from list") { AppRepo.setHidden(this, a, true) }
+        item(R.drawable.lc_info, "App info") { AppRepo.openInfo(this, a) }
+        item(R.drawable.lc_trash_2, "Uninstall", true) {
             startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
         }
         anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -783,10 +783,10 @@ class LauncherActivity : Activity() {
     private fun buildQuick() {
         quick.removeAllViews()
         quick.addView(TextView(this).apply {
-            text = "Setări rapide"; textSize = 24f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            text = "Quick settings"; textSize = 24f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         })
         quick.addView(TextView(this).apply {
-            text = SimpleDateFormat("EEEE, d MMMM · HH:mm", Locale("ro")).format(Date()).replaceFirstChar { it.uppercase() }
+            text = SimpleDateFormat("EEEE, d MMMM · HH:mm", Locale.ENGLISH).format(Date()).replaceFirstChar { it.uppercase() }
             textSize = 13f; setTextColor(0x99FFFFFF.toInt()); setPadding(0, dp(2), 0, dp(18))
         })
         Torch.watch(this) { if (quick.visibility == View.VISIBLE) buildQuick() }
@@ -794,17 +794,17 @@ class LauncherActivity : Activity() {
         val tiles = mutableListOf(
             Triple(R.drawable.lc_wifi, "Internet", false) to { Actions.openWifi(this); Unit },
             Triple(R.drawable.lc_bluetooth, "Bluetooth", false) to { Actions.openBluetooth(this); Unit },
-            Triple(R.drawable.lc_flashlight, "Lanternă", Torch.on) to { Torch.toggle(this); quick.postDelayed({ buildQuick() }, 150); Unit },
-            Triple(R.drawable.lc_volume_2, "Volum", false) to { Actions.openVolume(this); Unit },
-            Triple(R.drawable.lc_rotate_cw, "Ecran întors", Rotation.current(this) == 2) to { Rotation.toggleFlip(this); quick.postDelayed({ buildQuick() }, 300); Unit },
-            Triple(R.drawable.lc_bell_off, "Nu deranja", false) to { Actions.openDnd(this); Unit },
-            Triple(R.drawable.lc_sun_medium, "Afișare", false) to { Actions.openDisplay(this); Unit },
-            Triple(R.drawable.lc_settings, "Setări telefon", false) to { Actions.openSettings(this); Unit },
-            Triple(R.drawable.lc_sliders_horizontal, "Setări Garda", false) to { startActivity(Intent(this, LauncherSettingsActivity::class.java)); Unit },
+            Triple(R.drawable.lc_flashlight, "Flashlight", Torch.on) to { Torch.toggle(this); quick.postDelayed({ buildQuick() }, 150); Unit },
+            Triple(R.drawable.lc_volume_2, "Volume", false) to { Actions.openVolume(this); Unit },
+            Triple(R.drawable.lc_rotate_cw, "Flip screen", Rotation.current(this) == 2) to { Rotation.toggleFlip(this); quick.postDelayed({ buildQuick() }, 300); Unit },
+            Triple(R.drawable.lc_bell_off, "Do not disturb", false) to { Actions.openDnd(this); Unit },
+            Triple(R.drawable.lc_sun_medium, "Display", false) to { Actions.openDisplay(this); Unit },
+            Triple(R.drawable.lc_settings, "Phone settings", false) to { Actions.openSettings(this); Unit },
+            Triple(R.drawable.lc_sliders_horizontal, "Garda settings", false) to { startActivity(Intent(this, LauncherSettingsActivity::class.java)); Unit },
         )
         if (tandemOn) {
             val connected = Engine.current != null
-            tiles.add(5, Triple(R.drawable.lc_monitor, if (connected) "Tandem · pornit" else "Tandem", connected) to {
+            tiles.add(5, Triple(R.drawable.lc_monitor, if (connected) "Tandem · on" else "Tandem", connected) to {
                 startActivity(Intent(this, TandemActivity::class.java)); Unit
             })
         }
@@ -832,7 +832,7 @@ class LauncherActivity : Activity() {
         val rest = (3 - tiles.size % 3) % 3
         repeat(rest) { row?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }) }
         quick.addView(TextView(this).apply {
-            text = "Glisează spre stânga sau atinge în afară ca să închizi."; textSize = 12f; setTextColor(0x66FFFFFF); setPadding(dp(4), dp(10), 0, 0)
+            text = "Swipe left or tap outside to close."; textSize = 12f; setTextColor(0x66FFFFFF); setPadding(dp(4), dp(10), 0, 0)
         })
     }
 

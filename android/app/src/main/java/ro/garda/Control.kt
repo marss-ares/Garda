@@ -158,20 +158,20 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
                             val mime = String(body, 2, ml)
                             val data = body.copyOfRange(2 + ml, len)
                             val msg = runCatching { ClipUtil.receiveImage(ctx, mime, data) }
-                                .getOrElse { "Nu pot primi imaginea: ${it.message}" }
+                                .getOrElse { "Can't receive the image: ${it.message}" }
                             main.post { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
                         }
                     }
                     C_CLIP_SET -> {
                         val text = String(body, 1, len - 1)
                         if (text.isEmpty()) {
-                            main.post { Toast.makeText(ctx, "Clipboard-ul PC-ului e gol", Toast.LENGTH_SHORT).show() }
+                            main.post { Toast.makeText(ctx, "The PC clipboard is empty", Toast.LENGTH_SHORT).show() }
                             continue
                         }
                         main.post {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("PC", text))
-                            Toast.makeText(ctx, "Clipboard de la PC: ${text.take(40)}${if (text.length > 40) "…" else ""}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "Clipboard from PC: ${text.take(40)}${if (text.length > 40) "…" else ""}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

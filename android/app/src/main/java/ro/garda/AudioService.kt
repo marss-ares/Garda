@@ -33,7 +33,7 @@ class AudioService : Service() {
             val now = !p.getBoolean(key, key == "speaker")
             if (key == "mic" && now && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 startActivity(Intent(this, TandemActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                android.widget.Toast.makeText(this, "Permite microfonul în aplicație", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "Allow the microphone in the app", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 p.edit().putBoolean(key, now).apply()
             }
@@ -82,18 +82,18 @@ class AudioService : Service() {
 
     private fun startForegroundCompat(cfg: Config) {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Transmisie audio", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Audio stream", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, TandemActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(
             this, 1, Intent(this, AudioService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
-        val what = listOfNotNull(if (cfg.speaker) "sunet PC" else null, if (cfg.mic) "microfon" else null).joinToString(" + ")
+        val what = listOfNotNull(if (cfg.speaker) "PC sound" else null, if (cfg.mic) "microfon" else null).joinToString(" + ")
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_headset)
-            .setContentTitle("Garda conectat la ${cfg.host}")
+            .setContentTitle("Garda connected to ${cfg.host}")
             .setContentText(what)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Oprește", stop).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {

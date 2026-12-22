@@ -72,7 +72,7 @@ class TandemActivity : Activity() {
     private var micFrame = 50
 
     private val bitrates = intArrayOf(16, 24, 32, 48, 64, 96, 128, 160, 192, 256)
-    private val presets = listOf(Triple(R.drawable.lc_zap, "Mică", 15), Triple(R.drawable.lc_timer, "Medie", 40), Triple(R.drawable.lc_wifi, "Mare", 100))
+    private val presets = listOf(Triple(R.drawable.lc_zap, "Small", 15), Triple(R.drawable.lc_timer, "Medium", 40), Triple(R.drawable.lc_wifi, "Large", 100))
     private var autoBuf = true
     private lateinit var autoChip: TextView
     private lateinit var rotChips: List<Pair<Int, TextView>>
@@ -261,7 +261,7 @@ class TandemActivity : Activity() {
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dot = text("●", 18f, cGray)
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        stTitle = text("Deconectat", 20f, cText, true)
+        stTitle = text("Disconnected", 20f, cText, true)
         stSub = text("", 13f, cSub)
         titles.addView(stTitle); titles.addView(stSub)
         head.addView(dot); head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
@@ -269,7 +269,7 @@ class TandemActivity : Activity() {
 
         pcBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         ip = EditText(this).apply {
-            hint = "IP-ul PC-ului"
+            hint = "PC IP address"
             setHintTextColor(cGray)
             setTextColor(cText)
             textSize = 16f
@@ -288,31 +288,31 @@ class TandemActivity : Activity() {
         iconBtn(R.drawable.lc_history) { showRecent() }
         hero.addView(pcBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        btnConnect = text("Conectează", 17f, cText, true).apply {
+        btnConnect = text("Connect", 17f, cText, true).apply {
             gravity = Gravity.CENTER
             setOnClickListener { toggle() }
         }
         hero.addView(btnConnect, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(14) })
 
         // ---- ce merge prin conexiune
-        sectionTitle(root, "SUNET")
+        sectionTitle(root, "SOUND")
         val r1 = row(root, 6)
-        tileSpeaker = Tile(r1, R.drawable.lc_volume_2, "Sunet PC", "oprit") { speaker = !speaker; save(); applyLive() }
-        tileMic = Tile(r1, R.drawable.lc_mic, "Microfon", "oprit") { toggleMic() }
+        tileSpeaker = Tile(r1, R.drawable.lc_volume_2, "PC sound", "off") { speaker = !speaker; save(); applyLive() }
+        tileMic = Tile(r1, R.drawable.lc_mic, "Microphone", "off") { toggleMic() }
 
-        sectionTitle(root, "ACȚIUNI")
+        sectionTitle(root, "ACTIONS")
         val r2 = row(root, 6)
-        Tile(r2, R.drawable.lc_keyboard, "Tastatură", "scrie pe PC") {
-            if (Engine.control == null) toast("Conectează-te mai întâi")
+        Tile(r2, R.drawable.lc_keyboard, "Keyboard", "type on PC") {
+            if (Engine.control == null) toast("Connect first")
             else startActivity(Intent(this, KeyboardActivity::class.java))
         }
-        Tile(r2, R.drawable.lc_monitor_up, "Trimite", "clipboard → PC") { clipToPc() }
-        Tile(r2, R.drawable.lc_monitor_down, "Primește", "clipboard ← PC") {
-            Engine.control?.requestClipboard() ?: toast("Conectează-te mai întâi")
+        Tile(r2, R.drawable.lc_monitor_up, "Send", "clipboard → PC") { clipToPc() }
+        Tile(r2, R.drawable.lc_monitor_down, "Receive", "clipboard ← PC") {
+            Engine.control?.requestClipboard() ?: toast("Connect first")
         }
 
         // ---- întârziere
-        sectionTitle(root, "ROTIRE ECRAN (TOT TELEFONUL)")
+        sectionTitle(root, "SCREEN ROTATION (WHOLE PHONE)")
         val rot = card(root, 6)
         val rr = row(rot, 0)
         val rotUi = mapOf(
@@ -326,7 +326,7 @@ class TandemActivity : Activity() {
         rotHint = text("", 12f, cSub).apply { setPadding(dp(4), dp(10), 0, 0) }
         rot.addView(rotHint)
 
-        sectionTitle(root, "ÎNTÂRZIERE")
+        sectionTitle(root, "LATENCY")
         val lat = card(root, 6)
         val pr = row(lat, 0)
         autoChip = chip(pr, "Auto", R.drawable.lc_activity) { setAuto(true) }
@@ -335,26 +335,26 @@ class TandemActivity : Activity() {
         lat.addView(bufLabel)
         bufBar = slider(295, { p -> onBuffer(p + 5) }, { setAuto(false); save() })
         lat.addView(bufBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        lat.addView(text("Auto măsoară Wi-Fi-ul și alege singur cel mai mic buffer fără sacadări. Manual: mai mic = mai rapid.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
+        lat.addView(text("Auto measures your Wi-Fi and picks the smallest buffer without stutter. Manual: smaller = faster.", 12f, cSub).apply { setPadding(dp(4), dp(4), 0, 0) })
 
         // ---- detalii
         details = text("", 12f, cText).apply { typeface = Typeface.MONOSPACE }
-        collapsible(root, "Detalii conexiune", R.drawable.lc_activity, false, "openDetails").addView(details)
+        collapsible(root, "Connection details", R.drawable.lc_activity, false, "openDetails").addView(details)
 
         // ---- previzualizarea widget-ului (încărcat exact ca în launcher; dacă e o eroare, o arătăm)
         widgetBox = collapsible(root, "Widget", R.drawable.lc_smartphone, false, "openWidget")
 
         // ---- avansate
-        advanced = collapsible(root, "Setări avansate", R.drawable.lc_settings, false, "openAdvanced")
+        advanced = collapsible(root, "Advanced settings", R.drawable.lc_settings, false, "openAdvanced")
         swAuto = Switch(this).apply {
-            text = "Conectare automată la deschidere"
+            text = "Auto-connect on open"
             setTextColor(cText)
             thumbTintList = ColorStateList.valueOf(Color.WHITE)
             trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFF34C759.toInt(), 0xFF5A5E66.toInt()))
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
         }
         advanced.addView(swAuto)
-        advanced.addView(text("Microfon: codec", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        advanced.addView(text("Mic: codec", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
         val cr = row(advanced, 0)
         codecChips = listOf(
             Protocol.CODEC_OPUS to chip(cr, "Opus") { micCodec = Protocol.CODEC_OPUS; micSettingsChanged() },
@@ -362,18 +362,18 @@ class TandemActivity : Activity() {
         )
         brLabel = text("", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, 0) }
         advanced.addView(brLabel)
-        brBar = slider(bitrates.size - 1, { p -> brLabel.text = "Microfon: bitrate Opus ${bitrates[p]} kbps" }, { micSettingsChanged() })
+        brBar = slider(bitrates.size - 1, { p -> brLabel.text = "Mic: Opus bitrate ${bitrates[p]} kbps" }, { micSettingsChanged() })
         advanced.addView(brBar)
-        advanced.addView(text("Microfon: mărime pachet", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        advanced.addView(text("Mic: packet size", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
         val fr = row(advanced, 0)
         frameChips = listOf(25, 50, 100, 200).map { f -> f to chip(fr, "${f / 10f} ms") { micFrame = f; micSettingsChanged() } }
-        advanced.addView(text("Temă", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
+        advanced.addView(text("Theme", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
         val tr = row(advanced, 0)
         Themes.all.forEachIndexed { i, p ->
             val v = chip(tr, p.name) { Themes.set(this, i); recreate() }
             setChip(v, i == Themes.index(this))
         }
-        advanced.addView(text("Codecul și mărimea pachetului pentru sunetul PC-ului se aleg în aplicația de pe PC.", 12f, cSub)
+        advanced.addView(text("Codec and packet size for PC sound are set in the PC app.", 12f, cSub)
             .apply { setPadding(dp(4), dp(14), 0, 0) })
 
         setContentView(ScrollView(this).apply {
@@ -392,7 +392,7 @@ class TandemActivity : Activity() {
         micCodec = prefs.getInt("micCodec", Protocol.CODEC_OPUS)
         micFrame = prefs.getInt("micFrame", 50)
         brBar.progress = bitrates.indexOf(prefs.getInt("micBitrate", 64)).coerceAtLeast(0)
-        brLabel.text = "Microfon: bitrate Opus ${bitrates[brBar.progress]} kbps"
+        brLabel.text = "Mic: Opus bitrate ${bitrates[brBar.progress]} kbps"
         bufBar.progress = prefs.getInt("buffer", 40) - 5
         autoBuf = prefs.getBoolean("bufAuto", true)
         onBuffer(bufBar.progress + 5)
@@ -435,8 +435,8 @@ class TandemActivity : Activity() {
         if (!this::bufLabel.isInitialized) return
         bufLabel.text = if (autoBuf) {
             val t = Engine.current?.stats?.targetMs ?: 0
-            if (t > 0) "Buffer automat: acum $t ms" else "Buffer automat: se calculează după conectare"
-        } else "Buffer redare: ${bufBar.progress + 5} ms"
+            if (t > 0) "Auto buffer: now $t ms" else "Auto buffer: calculated after connecting"
+        } else "Playback buffer: ${bufBar.progress + 5} ms"
     }
 
     private fun setBuffer(ms: Int) {
@@ -504,14 +504,14 @@ class TandemActivity : Activity() {
     }
 
     private fun clipToPc() {
-        val c = Engine.control ?: return toast("Conectează-te mai întâi")
+        val c = Engine.control ?: return toast("Connect first")
         toast(ClipUtil.sendPhoneClipboard(this, c))
     }
 
     private fun connect() {
         save()
         val cfg = currentConfig()
-        if (cfg.host.isEmpty()) return toast("Scrie IP-ul PC-ului sau apasă lupa")
+        if (cfg.host.isEmpty()) return toast("Type the PC's IP or tap the magnifier")
         val need = mutableListOf<String>()
         if (cfg.mic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             need += Manifest.permission.RECORD_AUDIO
@@ -534,32 +534,32 @@ class TandemActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (requestCode == 2) {
-            if (micOk) { mic = true; save(); applyLive() } else toast("Fără permisiunea de microfon nu pot trimite microfonul")
+            if (micOk) { mic = true; save(); applyLive() } else toast("Without microphone permission I can't send the microphone")
             return
         }
         if (!pendingConnect) return
         pendingConnect = false
         if (mic && !micOk) {
-            Toast.makeText(this, "Fără permisiunea de microfon pot doar să redau sunetul PC-ului", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Without microphone permission I can only play PC sound", Toast.LENGTH_LONG).show()
             mic = false
         }
         connect()
     }
 
     private fun discover() {
-        toast("Caut PC-uri în rețea…")
+        toast("Looking for PCs on the network…")
         Thread {
             val found = runCatching { Streamer.discover() }.getOrDefault(emptyList())
             ui.post {
                 found.forEach { (a, n) -> pcName(a, n) }
                 when {
                     found.isEmpty() -> Toast.makeText(
-                        this, "N-am găsit niciun PC. Pornește Garda pe PC și verifică să fiți pe același Wi-Fi.",
+                        this, "No PC found. Start Garda on the PC and check you're on the same Wi-Fi.",
                         Toast.LENGTH_LONG
                     ).show()
-                    found.size == 1 -> { ip.setText(found[0].first); toast("Găsit: ${found[0].second}") }
+                    found.size == 1 -> { ip.setText(found[0].first); toast("Found: ${found[0].second}") }
                     else -> AlertDialog.Builder(this)
-                        .setTitle("Alege PC-ul")
+                        .setTitle("Choose the PC")
                         .setItems(found.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, i -> ip.setText(found[i].first) }
                         .show()
                 }
@@ -582,12 +582,12 @@ class TandemActivity : Activity() {
 
     private fun showRecent() {
         val l = recent()
-        if (l.isEmpty()) return toast("Niciun PC încă. După prima conectare apare aici.")
+        if (l.isEmpty()) return toast("No PC yet. It appears here after the first connection.")
         val labels = l.map { a -> prefs.getString("name_$a", null)?.let { "$it  ($a)" } ?: a }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("PC-uri folosite recent")
+            .setTitle("Recent PCs")
             .setItems(labels) { _, i -> ip.setText(l[i]) }
-            .setNegativeButton("Șterge lista") { _, _ -> prefs.edit().remove("recent").apply() }
+            .setNegativeButton("Clear list") { _, _ -> prefs.edit().remove("recent").apply() }
             .show()
     }
 
@@ -604,19 +604,19 @@ class TandemActivity : Activity() {
             return
         }
         val steps = if (Build.VERSION.SDK_INT >= 33)
-            "Android blochează permisiunea pentru aplicațiile instalate din APK. O deblochezi o singură dată:\n\n" +
-                "1. Apasă „Info aplicație” mai jos.\n" +
-                "2. Sus în dreapta apasă ⋮ (trei puncte) › „Permite setările restricționate” și confirmă cu PIN/amprentă.\n" +
-                "3. Întoarce-te aici și apasă din nou pe rotire, apoi activează „Afișare peste alte aplicații”."
-        else "Activează „Afișare peste alte aplicații” pentru Garda, apoi apasă din nou pe rotire."
+            "Android blocks this permission for apps installed from an APK. Unlock it once:\n\n" +
+                "1. Tap \"App info\" below.\n" +
+                "2. Top right tap ⋮ (three dots) › \"Allow restricted settings\" and confirm with PIN/fingerprint.\n" +
+                "3. Come back here, tap rotation again, then enable \"Display over other apps\"."
+        else "Enable \"Display over other apps\" for Garda, then tap rotation again."
         AlertDialog.Builder(this)
-            .setTitle("Permisiune pentru rotire")
+            .setTitle("Rotation permission")
             .setMessage(steps)
-            .setPositiveButton("Info aplicație") { _, _ ->
+            .setPositiveButton("App info") { _, _ ->
                 startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
-            .setNeutralButton("Permisiunea") { _, _ -> startActivity(Rotation.permissionIntent(this)) }
-            .setNegativeButton("Închide", null)
+            .setNeutralButton("Permission") { _, _ -> startActivity(Rotation.permissionIntent(this)) }
+            .setNegativeButton("Close", null)
             .show()
     }
 
@@ -624,9 +624,9 @@ class TandemActivity : Activity() {
         val ok = Rotation.canDraw(this)
         val cur = if (ok) Rotation.current(this) else Int.MIN_VALUE
         rotChips.forEach { (m, v) -> setChip(v, m == cur) }
-        val name = when (cur) { Rotation.AUTO -> "rotire automată"; 0 -> "vertical"; 1 -> "orizontal (90°)"; 2 -> "întors (180°)"; 3 -> "orizontal (270°)"; else -> "rotire automată" }
-        rotHint.text = if (ok) "Acum: $name. Se aplică în tot telefonul; în panoul de sus poți adăuga butonul „Ecran întors”."
-        else "Prima dată Android îți cere permisiunea „Afișare peste alte aplicații” pentru Garda."
+        val name = when (cur) { Rotation.AUTO -> "auto-rotate"; 0 -> "vertical"; 1 -> "landscape (90°)"; 2 -> "flipped (180°)"; 3 -> "landscape (270°)"; else -> "auto-rotate" }
+        rotHint.text = if (ok) "Now: $name. Applies to the whole phone; you can add the \"Flip screen\" tile to Quick Settings."
+        else "The first time, Android asks for \"Display over other apps\" for Garda."
     }
 
     private fun refreshWidgetPreview() {
@@ -639,10 +639,10 @@ class TandemActivity : Activity() {
             val host = android.widget.FrameLayout(this)
             val v = StatusWidget.buildViews(this).apply(this, host)
             widgetBox.addView(v, LinearLayout.LayoutParams(-1, dp(230)))
-            widgetBox.addView(text("Așa arată widget-ul. Îl adaugi ținând apăsat pe ecranul telefonului › Widget-uri › Garda.", 12f, cSub)
+            widgetBox.addView(text("This is the widget. Add it by long-pressing your home screen › Widgets › Garda.", 12f, cSub)
                 .apply { setPadding(dp(4), dp(10), 0, 0) })
         } catch (e: Throwable) {
-            widgetBox.addView(text("Eroare la încărcarea widget-ului:\n${e.javaClass.simpleName}: ${e.message}\n${e.cause?.message ?: ""}", 12f, cRed)
+            widgetBox.addView(text("Error loading the widget:\n${e.javaClass.simpleName}: ${e.message}\n${e.cause?.message ?: ""}", 12f, cRed)
                 .apply { setTextIsSelectable(true) })
         }
     }
@@ -651,19 +651,19 @@ class TandemActivity : Activity() {
         refreshRotation()
         refreshWidgetPreview()
         val s = Engine.current
-        tileSpeaker.setActive(speaker, if (speaker) "pe telefon" else "oprit")
-        tileMic.setActive(mic, if (mic) "către PC" else "oprit")
+        tileSpeaker.setActive(speaker, if (speaker) "on phone" else "off")
+        tileMic.setActive(mic, if (mic) "to PC" else "off")
 
         if (s == null) {
             dot.setTextColor(cGray)
-            stTitle.text = "Deconectat"
+            stTitle.text = "Disconnected"
             val host = ip.text.toString().trim()
-            stSub.text = if (host.isEmpty()) "Apasă lupa ca să găsesc PC-ul" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
+            stSub.text = if (host.isEmpty()) "Tap the magnifier to find your PC" else Engine.pcLabel(this).let { if (it == host) host else "$it · $host" }
             pcBox.visibility = View.VISIBLE
-            btnConnect.text = "Conectează"
+            btnConnect.text = "Connect"
             btnConnect.setTextColor(th.onAccent)
             btnConnect.background = clickable(cAccent, 4)
-            details.text = "Nu ești conectat."
+            details.text = "Not connected."
             return
         }
 
@@ -674,10 +674,10 @@ class TandemActivity : Activity() {
             ip.setText(newIp)
             s.cfg.pcName?.let { pcName(newIp, it) }
             rememberPc(newIp)
-            Toast.makeText(this, "PC-ul are acum alt IP: $newIp (l-am salvat)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "The PC has a new IP: $newIp (saved)", Toast.LENGTH_LONG).show()
         }
         pcBox.visibility = View.GONE
-        btnConnect.text = "Deconectează"
+        btnConnect.text = "Disconnect"
         btnConnect.setTextColor(cText)
         btnConnect.background = clickable(cTile, 4, cRed)
 
@@ -685,16 +685,16 @@ class TandemActivity : Activity() {
         val pc = Engine.pcLabel(this)
         when {
             st.lastPong == 0L && !noAnswer -> {
-                dot.setTextColor(cAmber); stTitle.text = "Mă conectez…"; stSub.text = pc
+                dot.setTextColor(cAmber); stTitle.text = "Connecting…"; stSub.text = pc
             }
             noAnswer -> {
                 dot.setTextColor(cAmber)
-                stTitle.text = if (st.searching) "Caut PC-ul…" else "PC-ul nu răspunde"
-                stSub.text = "Pornește Garda pe PC · același Wi-Fi"
+                stTitle.text = if (st.searching) "Looking for the PC…" else "The PC isn't responding"
+                stSub.text = "Start Garda on the PC · same Wi-Fi"
             }
             else -> {
                 dot.setTextColor(cGreen)
-                stTitle.text = "Conectat"
+                stTitle.text = "Connected"
                 stSub.text = "$pc · ${"%.0f".format(st.rttMs)} ms" + if (s.cfg.speaker && st.output != "—") " · ${st.output}" else ""
             }
         }
@@ -705,14 +705,14 @@ class TandemActivity : Activity() {
         sb.append("Ping:      ").append(if (st.rttMs < 0) "—" else "%.1f ms".format(st.rttMs)).append('\n')
         if (s.cfg.speaker) {
             val silent = st.lastRx == 0L || System.currentTimeMillis() - st.lastRx > 1500
-            sb.append("Sunet:     ").append(if (silent) "aștept sunet…" else st.rxFormat).append('\n')
-            sb.append("Se aude:   ").append(st.output).append('\n')
-            sb.append("Buffer:    %.0f ms  (țintă %d ms%s)\n".format(st.bufferedMs, st.targetMs, if (s.cfg.autoBuffer) ", automat" else ""))
-            sb.append("Pachete:   %d  (pierdute %d)\n".format(st.rxPackets, st.lost))
-            sb.append("Goluri:    %d   aruncate: %d   reporniri: %d\n".format(st.underruns, st.dropped, st.restarts))
+            sb.append("Sound:     ").append(if (silent) "waiting for sound…" else st.rxFormat).append('\n')
+            sb.append("Output:    ").append(st.output).append('\n')
+            sb.append("Buffer:    %.0f ms  (target %d ms%s)\n".format(st.bufferedMs, st.targetMs, if (s.cfg.autoBuffer) ", auto" else ""))
+            sb.append("Packets:   %d  (lost %d)\n".format(st.rxPackets, st.lost))
+            sb.append("Gaps:      %d   dropped: %d   restarts: %d\n".format(st.underruns, st.dropped, st.restarts))
         }
-        if (s.cfg.mic) sb.append("Microfon:  ").append(st.micPackets).append(" pachete trimise\n")
-        sb.append("Tastatură: ").append(if (Engine.control?.connected == true) "gata" else "mă conectez…")
+        if (s.cfg.mic) sb.append("Mic:       ").append(st.micPackets).append(" packets sent\n")
+        sb.append("Keyboard:  ").append(if (Engine.control?.connected == true) "gata" else "connecting…")
         details.text = sb
     }
 }

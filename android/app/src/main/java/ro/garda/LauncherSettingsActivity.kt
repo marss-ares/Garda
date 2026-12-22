@@ -134,12 +134,12 @@ class LauncherSettingsActivity : Activity() {
 
     /** Titlu, apoi data și ora. */
     private fun addCountdown() {
-        val input = android.widget.EditText(this).apply { hint = "Ce aștepți? (ex. Vacanța)"; isSingleLine = true }
+        val input = android.widget.EditText(this).apply { hint = "What are you waiting for? (e.g. Holiday)"; isSingleLine = true }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Numărătoare inversă")
+            .setTitle("Countdown")
             .setView(android.widget.FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) })
-            .setPositiveButton("Alege data") { _, _ ->
-                val title = input.text.toString().trim().ifEmpty { "Eveniment" }
+            .setPositiveButton("Pick date") { _, _ ->
+                val title = input.text.toString().trim().ifEmpty { "Event" }
                 val c = java.util.Calendar.getInstance()
                 android.app.DatePickerDialog(this, { _, y, m, day ->
                     android.app.TimePickerDialog(this, { _, h, min ->
@@ -149,14 +149,14 @@ class LauncherSettingsActivity : Activity() {
                     }, 9, 0, true).show()
                 }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
             }
-            .setNegativeButton("Renunță", null)
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
     /** Alege ce face un gest al butonului: o acțiune sau o aplicație. */
     private fun chooseAction(gesture: String, title: String) {
         val defs = Actions.all
-        val labels = (defs.map { it.label } + "Deschide o aplicație…").toTypedArray()
+        val labels = (defs.map { it.label } + "Open an app…").toTypedArray()
         android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setItems(labels) { _, i ->
@@ -164,7 +164,7 @@ class LauncherSettingsActivity : Activity() {
                 else {
                     val apps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
                     android.app.AlertDialog.Builder(this)
-                        .setTitle("Alege aplicația")
+                        .setTitle("Choose app")
                         .setItems(apps.map { it.label }.toTypedArray()) { _, j -> Actions.set(this, gesture, "app:" + apps[j].key); build() }
                         .show()
                 }
@@ -213,12 +213,12 @@ class LauncherSettingsActivity : Activity() {
             includeFontPadding = false
         })
         if (st.showDate) col.addView(TextView(this).apply {
-            text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale("ro")).format(java.util.Date()).replaceFirstChar { it.uppercase() }
+            text = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.ENGLISH).format(java.util.Date()).replaceFirstChar { it.uppercase() }
             textSize = 14f; setTextColor(0xCCFFFFFF.toInt())
         })
         col.addView(View(this), LinearLayout.LayoutParams(-1, 0, st.align.toFloat().coerceAtLeast(0.001f)))
         val favs = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this).take(5)
-        val demo = if (favs.isEmpty()) listOf("Telefon", "Mesaje", "Chrome").map { it to null } else favs.map { it.label to it.icon }
+        val demo = if (favs.isEmpty()) listOf("Phone", "Messages", "Chrome").map { it to null } else favs.map { it.label to it.icon }
         for ((label, icon) in demo) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(st.spacing), 0, dp(st.spacing)) }
             if (st.iconSize > 0) r.addView(ImageView(this).apply {
@@ -235,74 +235,74 @@ class LauncherSettingsActivity : Activity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
         // ecran stricat sus: pagina începe mai jos
         HomeStyle.topOffsetPx(this).takeIf { it > 0 }?.let { root.addView(View(this), LinearLayout.LayoutParams(-1, it)) }
-        root.addView(text("Setări", 26f, th.text, true))
+        root.addView(text("Settings", 26f, th.text, true))
 
-        val home = section("Ecran principal", R.drawable.lc_smartphone)
+        val home = section("Home screen", R.drawable.lc_smartphone)
         if (DefaultHome.isDefault(this)) {
-            home.addView(text("Garda e ecranul tău principal.", 14f, th.text).apply {
+            home.addView(text("Garda is your home screen.", 14f, th.text).apply {
                 setCompoundDrawablesRelative(resources.getDrawable(R.drawable.lc_check, theme).mutate().apply { setTint(th.accent); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
                 compoundDrawablePadding = dp(10)
             })
         } else {
-            home.addView(text("Garda nu e încă ecranul principal. Apasă mai jos și alege Garda.", 13f, th.sub))
-            action(home, "Setează Garda ca ecran principal", R.drawable.lc_check) { DefaultHome.request(this) }
+            home.addView(text("Garda is not your home screen yet. Tap below and choose Garda.", 13f, th.sub))
+            action(home, "Set Garda as home screen", R.drawable.lc_check) { DefaultHome.request(this) }
         }
 
-        home.addView(text("Bara de litere (marginea din dreapta)", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        home.addView(text("Alphabet bar (right edge)", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val mode = lp.getString("alphaMode", "list")
-        chips(home, listOf("Listă completă" to (mode != "panel"), "Panou (alegi direct)" to (mode == "panel"))) {
+        chips(home, listOf("Full list" to (mode != "panel"), "Panel (pick directly)" to (mode == "panel"))) {
             lp.edit().putString("alphaMode", if (it == 0) "list" else "panel").apply(); build()
         }
-        home.addView(text(if (mode != "panel") "Tragi pe litere și lista cu toate aplicațiile se derulează la litera aceea; apoi atingi aplicația."
-            else "Tragi pe litere, apare panoul cu aplicațiile literei; tragi degetul pe aplicație și ridici, ca s-o deschizi.", 12f, th.sub)
+        home.addView(text(if (mode != "panel") "Slide on the letters and the full app list scrolls to that letter; then tap the app."
+            else "Slide on the letters, a panel with that letter's apps appears; slide onto an app and lift to open it.", 12f, th.sub)
             .apply { setPadding(0, dp(6), 0, 0) })
 
-        val tandem = section("Tandem · legătura cu PC-ul", R.drawable.lc_monitor)
-        tandem.addView(text("Sunetul PC-ului pe telefon, microfonul telefonului pe PC, telefonul ca tastatură, clipboard și rotirea ecranului.", 13f, th.sub))
-        switch(tandem, "Mod Tandem", "tandem", false, R.drawable.lc_monitor,
-            { if (it) "Pornit · iconița Tandem apare jos pe ecranul principal" else "Oprit · atinge ca să pornești" }) { build() }
+        val tandem = section("Tandem · link with the PC", R.drawable.lc_monitor)
+        tandem.addView(text("PC sound on the phone, phone mic on the PC, phone as keyboard, clipboard and screen rotation.", 13f, th.sub))
+        switch(tandem, "Tandem mode", "tandem", false, R.drawable.lc_monitor,
+            { if (it) "On · the Tandem icon appears at the bottom of the home screen" else "Off · tap to turn on" }) { build() }
         if (lp.getBoolean("tandem", false)) {
-            action(tandem, "Deschide Tandem", R.drawable.lc_monitor_up) { startActivity(Intent(this, TandemActivity::class.java)) }
+            action(tandem, "Open Tandem", R.drawable.lc_monitor_up) { startActivity(Intent(this, TandemActivity::class.java)) }
         }
 
-        val wd = section("Widget-uri pe ecranul principal", R.drawable.lc_layout_grid)
+        val wd = section("Home screen widgets", R.drawable.lc_layout_grid)
         if (!Notifs.hasAccess(this)) {
-            wd.addView(text("Pentru muzica ce cântă acum și notificările din listă, Garda are nevoie de „Acces la notificări”. " +
-                "Dacă Android scrie „setare restricționată”: Info aplicație › ⋮ › Permite setările restricționate, apoi încearcă din nou.", 13f, th.sub))
-            action(wd, "Permite accesul la notificări", R.drawable.lc_bell) { startActivity(Notifs.accessIntent()) }
-            action(wd, "Info aplicație", R.drawable.lc_info) {
+            wd.addView(text("For now playing and notifications in the list, Garda needs \"Notification access\". " +
+                "If Android says \"restricted setting\": App info › ⋮ › Allow restricted settings, then try again.", 13f, th.sub))
+            action(wd, "Allow notification access", R.drawable.lc_bell) { startActivity(Notifs.accessIntent()) }
+            action(wd, "App info", R.drawable.lc_info) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
         }
-        switch(wd, "Muzica ce cântă acum", "wMedia", true, R.drawable.lc_music)
-        switch(wd, "Notificări sub aplicațiile favorite", "wNotifs", true, R.drawable.lc_bell)
-        switch(wd, "Următoarea alarmă", "wAlarm", true, R.drawable.lc_alarm_clock)
-        switch(wd, "Vremea", "wWeather", true, R.drawable.lc_cloud_sun)
+        switch(wd, "Now playing", "wMedia", true, R.drawable.lc_music)
+        switch(wd, "Notifications under favorite apps", "wNotifs", true, R.drawable.lc_bell)
+        switch(wd, "Next alarm", "wAlarm", true, R.drawable.lc_alarm_clock)
+        switch(wd, "Weather", "wWeather", true, R.drawable.lc_cloud_sun)
         val cityRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val city = android.widget.EditText(this).apply {
-            hint = "Orașul (ex. Chișinău)"; setText(Weather.city(this@LauncherSettingsActivity))
+            hint = "City (e.g. London)"; setText(Weather.city(this@LauncherSettingsActivity))
             setTextColor(th.text); setHintTextColor(th.dim); isSingleLine = true; textSize = 15f
             background = round(th.tile); setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         cityRow.addView(city, LinearLayout.LayoutParams(0, -2, 1f))
-        cityRow.addView(text("Salvează", 14f).apply {
+        cityRow.addView(text("Save", 14f).apply {
             setPadding(dp(14), dp(10), dp(14), dp(10)); background = clickable(th.accentBg, th.accent)
             setOnClickListener {
                 lp.edit().putString("weatherCity", city.text.toString().trim()).apply()
                 Weather.refresh(this@LauncherSettingsActivity, true) {
                     val w = Weather.now
                     android.widget.Toast.makeText(this@LauncherSettingsActivity,
-                        if (w != null) "Vremea: ${w.city}, ${w.temp}°" else "Nu găsesc orașul sau nu am internet", android.widget.Toast.LENGTH_SHORT).show()
+                        if (w != null) "Weather: ${w.city}, ${w.temp}°" else "City not found or no internet", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         wd.addView(cityRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         // numărători inverse
-        wd.addView(text("Numărători inverse", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
+        wd.addView(text("Countdowns", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
         Countdowns.all(this).forEachIndexed { i, c ->
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
-            r.addView(text("${c.title} · ${java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale("ro")).format(java.util.Date(c.at))}", 14f),
+            r.addView(text("${c.title} · ${java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(c.at))}", 14f),
                 LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_x); imageTintList = ColorStateList.valueOf(th.sub)
@@ -311,17 +311,17 @@ class LauncherSettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(36), dp(36)))
             wd.addView(r)
         }
-        action(wd, "Adaugă numărătoare inversă", R.drawable.lc_hourglass) { addCountdown() }
+        action(wd, "Add countdown", R.drawable.lc_hourglass) { addCountdown() }
 
         // widget-uri din alte aplicații
-        wd.addView(text("Widget-uri din aplicații", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
+        wd.addView(text("App widgets", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
         val lpr = getSharedPreferences("launcher", MODE_PRIVATE)
         val ids = lpr.getString("widgets", "")!!.split(',').mapNotNull { it.toIntOrNull() }
         val awm = android.appwidget.AppWidgetManager.getInstance(this)
         for (id in ids) {
             val info = awm.getAppWidgetInfo(id)
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
-            r.addView(text(info?.loadLabel(packageManager) ?: "Widget dispărut", 14f), LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(text(info?.loadLabel(packageManager) ?: "Missing widget", 14f), LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_trash_2); imageTintList = ColorStateList.valueOf(th.sub)
                 setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
@@ -333,12 +333,12 @@ class LauncherSettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(36), dp(36)))
             wd.addView(r)
         }
-        action(wd, "Adaugă widget (orice aplicație, inclusiv Garda)", R.drawable.lc_plus) {
+        action(wd, "Add widget (any app, including Garda)", R.drawable.lc_plus) {
             startActivity(Intent(this, LauncherActivity::class.java).putExtra(LauncherActivity.EXTRA_ADD_WIDGET, true))
         }
 
-        val ab = section("Butonul de acțiune (jos în dreapta)", R.drawable.lc_sparkles)
-        ab.addView(text("Butonul rotund de pe ecranul principal face câte ceva pentru fiecare gest. Atinge un rând ca să alegi.", 13f, th.sub))
+        val ab = section("Action button (bottom right)", R.drawable.lc_sparkles)
+        ab.addView(text("The round button on the home screen does something for each gesture. Tap a row to choose.", 13f, th.sub))
         for ((g, gName) in Actions.gestures) {
             val (label, icon) = Actions.describe(this, Actions.get(this, g))
             val r = LinearLayout(this).apply {
@@ -352,20 +352,20 @@ class LauncherSettingsActivity : Activity() {
             r.addView(text(label, 14f))
             ab.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
-        ab.addView(text("Glisează de la stânga la dreapta pe ecranul principal pentru setările rapide.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        ab.addView(text("Swipe left to right on the home screen for quick settings.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
 
         // ecran stricat sus: folosești doar partea de jos
-        val scr = section("Ecran (zona de sus stricată)", R.drawable.lc_move_vertical)
-        scr.addView(text("Dacă partea de sus a ecranului nu se vede, Garda poate folosi doar partea de jos: ecranul principal, lista, setările rapide și această pagină încep mai jos.", 13f, th.sub))
-        slider(scr, "Zona de sus ignorată", "usableTop", 0, 0, 85, "%")
-        switch(scr, "Trage în jos ca să cobori ecranul", "reach", false, R.drawable.lc_arrow_down,
-            { if (it) "Pe ecranul principal tragi în jos și tot ecranul coboară după deget" else "Oprit" })
-        switch(scr, "Revine când ridici degetul", "reachSnap", false, R.drawable.lc_rotate_ccw,
-            { if (it) "Ecranul urcă înapoi imediat ce ridici degetul" else "Rămâne jos ca să poți atinge, revine după 10 s sau la Înapoi" })
+        val scr = section("Screen (broken top area)", R.drawable.lc_move_vertical)
+        scr.addView(text("If the top of your screen can't be seen, Garda can use only the bottom part: home, app list, quick settings and this page start lower.", 13f, th.sub))
+        slider(scr, "Ignored top area", "usableTop", 0, 0, 85, "%")
+        switch(scr, "Pull down to lower the screen", "reach", false, R.drawable.lc_arrow_down,
+            { if (it) "On the home screen pull down and the whole screen follows your finger" else "Off" })
+        switch(scr, "Snap back when you lift your finger", "reachSnap", false, R.drawable.lc_rotate_ccw,
+            { if (it) "The screen goes back up as soon as you lift your finger" else "Stays down so you can tap, returns after 10 s or on Back" })
 
         // aplicații ascunse
-        val hid = section("Aplicații ascunse", R.drawable.lc_eye_off)
-        hid.addView(text("Nu apar în listă și în căutare. Le ascunzi și ținând apăsat pe o aplicație › Ascunde din listă.", 13f, th.sub))
+        val hid = section("Hidden apps", R.drawable.lc_eye_off)
+        hid.addView(text("They don't appear in the list or search. You can also hide one by long-pressing it › Hide from list.", 13f, th.sub))
         val allApps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
         val hiddenKeys = AppRepo.hidden(this)
         for (a in allApps.filter { it.key in hiddenKeys }) {
@@ -379,19 +379,19 @@ class LauncherSettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(38), dp(38)))
             hid.addView(r)
         }
-        action(hid, "Ascunde aplicații…", R.drawable.lc_eye_off) {
+        action(hid, "Hide apps…", R.drawable.lc_eye_off) {
             val vis = allApps.filter { it.key !in AppRepo.hidden(this) }
             val chosen = BooleanArray(vis.size)
             android.app.AlertDialog.Builder(this)
-                .setTitle("Alege ce ascunzi")
+                .setTitle("Choose what to hide")
                 .setMultiChoiceItems(vis.map { it.label }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
-                .setPositiveButton("Ascunde") { _, _ -> vis.forEachIndexed { i, a -> if (chosen[i]) AppRepo.setHidden(this, a, true) }; build() }
-                .setNegativeButton("Renunță", null)
+                .setPositiveButton("Hide") { _, _ -> vis.forEachIndexed { i, a -> if (chosen[i]) AppRepo.setHidden(this, a, true) }; build() }
+                .setNegativeButton("Cancel", null)
                 .show()
         }
 
-        val favs = section("Favorite", R.drawable.lc_history)
-        favs.addView(text("Adaugi o aplicație ținând apăsat pe ea în listă (bara de litere sau căutarea).", 13f, th.sub))
+        val favs = section("Favorites", R.drawable.lc_history)
+        favs.addView(text("Add an app by long-pressing it in the list (alphabet bar or search).", 13f, th.sub))
         for (a in AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this)) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
             r.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
@@ -407,14 +407,14 @@ class LauncherSettingsActivity : Activity() {
             favs.addView(r)
         }
 
-        val look = section("Aspect", R.drawable.lc_palette)
+        val look = section("Appearance", R.drawable.lc_palette)
         val packs = IconPacks.installed(this)
         val curPack = IconPacks.current(this)
-        val curLabel = packs.firstOrNull { it.pkg == curPack }?.label ?: "Iconițele aplicațiilor"
-        action(look, "Pachet de iconițe: $curLabel", R.drawable.lc_layout_grid) {
-            val names = arrayOf("Iconițele aplicațiilor (implicit)") + packs.map { it.label } + arrayOf("Caută pachete în Play Store…")
+        val curLabel = packs.firstOrNull { it.pkg == curPack }?.label ?: "App icons"
+        action(look, "Icon pack: $curLabel", R.drawable.lc_layout_grid) {
+            val names = arrayOf("App icons (default)") + packs.map { it.label } + arrayOf("Find packs on Play Store…")
             android.app.AlertDialog.Builder(this)
-                .setTitle("Pachet de iconițe")
+                .setTitle("Icon pack")
                 .setItems(names) { _, i ->
                     when {
                         i == 0 -> IconPacks.set(this, "")
@@ -426,7 +426,7 @@ class LauncherSettingsActivity : Activity() {
                 .show()
         }
         // previzualizare live: schimbările se văd aici, fără să ieși pe ecranul principal
-        look.addView(text("Previzualizare", 13f, th.sub).apply { setPadding(0, dp(12), 0, dp(6)) })
+        look.addView(text("Preview", 13f, th.sub).apply { setPadding(0, dp(12), 0, dp(6)) })
         preview = FrameLayout(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF2B3A55.toInt(), 0xFF6B4E71.toInt())).apply { cornerRadius = 14 * d }
             clipToOutline = true
@@ -434,19 +434,19 @@ class LauncherSettingsActivity : Activity() {
         look.addView(preview, LinearLayout.LayoutParams(-1, dp(420)))
         refreshPreview()
 
-        slider(look, "Mărimea textului", "favSize", 22, 12, 40, "sp")
-        slider(look, "Mărimea iconițelor (0 = fără)", "iconSize", 36, 0, 72, "dp")
-        slider(look, "Distanța dintre aplicații", "favSpacing", 10, 0, 32, "dp")
-        slider(look, "Poziția listei (sus → centru → jos)", "favAlign", 100, 0, 100, "%")
-        slider(look, "Marginea din stânga", "sidePad", 20, 0, 96, "dp")
-        slider(look, "Mărimea ceasului (0 = ascuns)", "clockSize", 64, 0, 110, "sp")
-        look.addView(text("Grosimea literelor", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        slider(look, "Text size", "favSize", 22, 12, 40, "sp")
+        slider(look, "Icon size (0 = none)", "iconSize", 36, 0, 72, "dp")
+        slider(look, "Spacing between apps", "favSpacing", 10, 0, 32, "dp")
+        slider(look, "List position (top → center → bottom)", "favAlign", 100, 0, 100, "%")
+        slider(look, "Left margin", "sidePad", 20, 0, 96, "dp")
+        slider(look, "Clock size (0 = hidden)", "clockSize", 64, 0, 110, "sp")
+        look.addView(text("Font weight", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val wsel = lp.getInt("favWeight", 1)
-        chips(look, listOf("Subțire", "Normal", "Gros").mapIndexed { i, n -> n to (i == wsel) }) { lp.edit().putInt("favWeight", it).apply(); build() }
-        switch(look, "Data sub ceas", "showDate", true, R.drawable.lc_history) { refreshPreview() }
-        switch(look, "Literele pe ecranul principal", "lettersHome", true, R.drawable.lc_sliders_horizontal,
-            { if (it) "Se văd mereu pe margine" else "Ascunse pe ecranul principal; apar când atingi marginea sau în listă" })
-        look.addView(text("Temă (panouri, liste, Tandem)", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        chips(look, listOf("Thin", "Normal", "Bold").mapIndexed { i, n -> n to (i == wsel) }) { lp.edit().putInt("favWeight", it).apply(); build() }
+        switch(look, "Date under the clock", "showDate", true, R.drawable.lc_history) { refreshPreview() }
+        switch(look, "Letters on the home screen", "lettersHome", true, R.drawable.lc_sliders_horizontal,
+            { if (it) "Always visible on the edge" else "Hidden on the home screen; they appear when you touch the edge or in the list" })
+        look.addView(text("Theme (panels, lists, Tandem)", 13f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
         val ti = Themes.index(this)
         chips(look, Themes.all.mapIndexed { i, p -> p.name to (i == ti) }) { Themes.set(this, it); recreate() }
 

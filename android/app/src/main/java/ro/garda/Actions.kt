@@ -18,20 +18,20 @@ object Actions {
     class Def(val id: String, val label: String, val icon: Int)
 
     val all = listOf(
-        Def("web", "Căutare Google", R.drawable.lc_globe),
-        Def("assist", "Asistent vocal", R.drawable.lc_mic),
-        Def("camera", "Cameră", R.drawable.lc_camera),
-        Def("search", "Caută în aplicații", R.drawable.lc_search),
-        Def("apps", "Toate aplicațiile", R.drawable.lc_layout_grid),
-        Def("quick", "Setări rapide", R.drawable.lc_sliders_horizontal),
-        Def("flash", "Lanternă", R.drawable.lc_flashlight),
-        Def("rotate", "Ecran întors", R.drawable.lc_rotate_cw),
+        Def("web", "Google search", R.drawable.lc_globe),
+        Def("assist", "Voice assistant", R.drawable.lc_mic),
+        Def("camera", "Camera", R.drawable.lc_camera),
+        Def("search", "Search apps", R.drawable.lc_search),
+        Def("apps", "All apps", R.drawable.lc_layout_grid),
+        Def("quick", "Quick settings", R.drawable.lc_sliders_horizontal),
+        Def("flash", "Flashlight", R.drawable.lc_flashlight),
+        Def("rotate", "Flip screen", R.drawable.lc_rotate_cw),
         Def("tandem", "Tandem (PC)", R.drawable.lc_monitor),
-        Def("none", "Nimic", R.drawable.lc_x),
+        Def("none", "Nothing", R.drawable.lc_x),
     )
 
     /** Ce face fiecare gest, cu valorile implicite. */
-    val gestures = listOf("act_tap" to "Atingere", "act_up" to "Glisare în sus", "act_left" to "Glisare la stânga")
+    val gestures = listOf("act_tap" to "Tap", "act_up" to "Swipe up", "act_left" to "Swipe left")
     private val defaults = mapOf("act_tap" to "web", "act_up" to "assist", "act_left" to "camera")
 
     fun get(ctx: Context, gesture: String): String =
@@ -44,7 +44,7 @@ object Actions {
     fun describe(ctx: Context, action: String): Pair<String, Int> {
         if (action.startsWith("app:")) {
             val a = AppRepo.find(action.removePrefix("app:"))
-            return (a?.label ?: "Aplicație") to R.drawable.lc_smartphone
+            return (a?.label ?: "App") to R.drawable.lc_smartphone
         }
         val d = all.firstOrNull { it.id == action } ?: all.last()
         return d.label to d.icon
@@ -109,10 +109,10 @@ object Torch {
         val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val id = runCatching { cameraId(cm) }.getOrNull()
         if (id == null) {
-            Toast.makeText(ctx, "Telefonul nu are lanternă", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "This phone has no flashlight", Toast.LENGTH_SHORT).show()
             return
         }
         runCatching { cm.setTorchMode(id, !on); on = !on }
-            .onFailure { Toast.makeText(ctx, "Nu pot porni lanterna (camera e folosită?)", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(ctx, "Can't turn on the flashlight (camera in use?)", Toast.LENGTH_SHORT).show() }
     }
 }

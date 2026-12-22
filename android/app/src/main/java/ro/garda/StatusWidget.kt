@@ -19,7 +19,7 @@ class StatusWidget : AppWidgetProvider() {
         when (intent.action) {
             ACTION_CLIP_FROM_PC -> {
                 val c = Engine.control
-                if (c == null) Toast.makeText(ctx, "Nu ești conectat la PC", Toast.LENGTH_SHORT).show()
+                if (c == null) Toast.makeText(ctx, "Not connected to the PC", Toast.LENGTH_SHORT).show()
                 else c.requestClipboard()
             }
             ACTION_ROTATE -> Rotation.toggleFlip(ctx)
@@ -54,36 +54,36 @@ class StatusWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.w_title, pc)
             if (s == null) {
                 v.setInt(R.id.w_dot, "setColorFilter", Color.parseColor("#6A6C70"))
-                v.setTextViewText(R.id.w_sub, "Deconectat")
+                v.setTextViewText(R.id.w_sub, "Disconnected")
                 v.setTextViewText(R.id.w_ping, "—")
-                v.setTextViewText(R.id.w_power_t, "Conectează")
-                v.setTextViewText(R.id.w_s_sound, if (speakerOn) "pornit" else "oprit")
+                v.setTextViewText(R.id.w_power_t, "Connect")
+                v.setTextViewText(R.id.w_s_sound, if (speakerOn) "on" else "off")
                 v.setTextViewText(R.id.w_s_buf, if (p.getBoolean("bufAuto", true)) "auto" else "${p.getInt("buffer", 40)} ms")
-                v.setTextViewText(R.id.w_s_mic, if (micOn) "pornit" else "oprit")
+                v.setTextViewText(R.id.w_s_mic, if (micOn) "on" else "off")
                 v.setTextViewText(R.id.w_s_loss, "—")
-                v.setTextViewText(R.id.w_out, "Atinge Conectează pentru ultimul PC")
+                v.setTextViewText(R.id.w_out, "Tap Connect for the last PC")
             } else {
                 val st = s.stats
                 val alive = st.lastPong > 0 && System.currentTimeMillis() - st.lastPong < 3000
                 v.setInt(R.id.w_dot, "setColorFilter", Color.parseColor(if (alive) "#34C759" else "#E09A1A"))
                 v.setTextViewText(R.id.w_sub, when {
-                    alive -> "Conectat · ${st.currentHost}" + if (c?.connected == true) " · tastatura gata" else ""
-                    st.searching -> "Caut PC-ul…"
-                    else -> "PC-ul nu răspunde"
+                    alive -> "Connected · ${st.currentHost}" + if (c?.connected == true) " · keyboard ready" else ""
+                    st.searching -> "Looking for the PC…"
+                    else -> "The PC isn't responding"
                 })
                 v.setTextViewText(R.id.w_ping, if (alive && st.rttMs >= 0) "%.0f ms".format(st.rttMs) else "—")
-                v.setTextViewText(R.id.w_power_t, "Oprește")
+                v.setTextViewText(R.id.w_power_t, "Stop")
                 val playing = st.lastRx > 0 && System.currentTimeMillis() - st.lastRx < 1500
                 v.setTextViewText(R.id.w_s_sound, when {
-                    !s.cfg.speaker -> "oprit"
-                    playing -> "se aude"
-                    else -> "liniște"
+                    !s.cfg.speaker -> "off"
+                    playing -> "playing"
+                    else -> "silent"
                 })
                 v.setTextViewText(R.id.w_s_buf, if (s.cfg.speaker && st.targetMs > 0) "${st.targetMs} ms" + if (s.cfg.autoBuffer) " A" else "" else "—")
-                v.setTextViewText(R.id.w_s_mic, if (s.cfg.mic) "${st.micPackets / 100}k pach." else "oprit")
+                v.setTextViewText(R.id.w_s_mic, if (s.cfg.mic) "${st.micPackets / 100}k pkts" else "off")
                 val total = st.rxPackets + st.lost
                 v.setTextViewText(R.id.w_s_loss, if (total > 0) "%.1f%%".format(st.lost * 100.0 / total) else "0%")
-                v.setTextViewText(R.id.w_out, if (s.cfg.speaker) "Se aude pe: ${st.output}" else "Sunetul PC-ului e oprit")
+                v.setTextViewText(R.id.w_out, if (s.cfg.speaker) "Playing on: ${st.output}" else "PC sound is off")
             }
             // rotirea curentă
             val rot = if (Rotation.canDraw(ctx)) Rotation.current(ctx) else Rotation.AUTO

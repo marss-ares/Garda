@@ -91,7 +91,7 @@ object AppRepo {
     fun launch(ctx: Context, a: AppEntry, bounds: android.graphics.Rect? = null) {
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         runCatching { la.startMainActivity(a.component, a.user, bounds, null) }
-            .onFailure { android.widget.Toast.makeText(ctx, "Nu pot deschide ${a.label}", android.widget.Toast.LENGTH_SHORT).show() }
+            .onFailure { android.widget.Toast.makeText(ctx, "Can't open ${a.label}", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     fun openInfo(ctx: Context, a: AppEntry) {

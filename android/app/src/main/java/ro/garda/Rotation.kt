@@ -20,7 +20,7 @@ import android.widget.Toast
 object Rotation {
     const val AUTO = -1
 
-    val modes = listOf(AUTO to "Auto", 0 to "Normal", 1 to "90°", 2 to "Întors", 3 to "270°")
+    val modes = listOf(AUTO to "Auto", 0 to "Normal", 1 to "90°", 2 to "Flipped", 3 to "270°")
 
     fun canDraw(ctx: Context) = Settings.canDrawOverlays(ctx)
 
@@ -42,7 +42,7 @@ object Rotation {
             return true
         }
         if (!canDraw(ctx)) {
-            Toast.makeText(ctx, "Permite „Afișare peste alte aplicații” pentru Garda, apoi apasă din nou", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Allow \"Display over other apps\" for Garda, then tap again", Toast.LENGTH_LONG).show()
             ctx.startActivity(permissionIntent(ctx))
             return false
         }
@@ -100,13 +100,13 @@ class RotationService : android.app.Service() {
 
     private fun startForegroundNow(mode: Int) {
         val nm = getSystemService(android.app.NotificationManager::class.java)
-        nm.createNotificationChannel(android.app.NotificationChannel("rotation", "Rotire ecran", android.app.NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(android.app.NotificationChannel("rotation", "Screen rotation", android.app.NotificationManager.IMPORTANCE_MIN))
         val auto = PendingIntent.getService(this, 2, Intent(this, RotationService::class.java).setAction(ACTION_AUTO), PendingIntent.FLAG_IMMUTABLE)
         val n = android.app.Notification.Builder(this, "rotation")
             .setSmallIcon(R.drawable.lc_rotate_cw)
-            .setContentTitle("Ecran: ${Rotation.label(mode)}")
-            .setContentText("Rotire impusă de Garda")
-            .addAction(android.app.Notification.Action.Builder(null, "Rotire automată", auto).build())
+            .setContentTitle("Screen: ${Rotation.label(mode)}")
+            .setContentText("Rotation forced by Garda")
+            .addAction(android.app.Notification.Action.Builder(null, "Auto-rotate", auto).build())
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
@@ -153,7 +153,7 @@ class RotationTile : TileService() {
         val t = qsTile ?: return
         val flipped = Rotation.current(this) == 2
         t.state = if (flipped) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        t.label = "Ecran întors"
+        t.label = "Flip screen"
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (flipped) "180°" else "normal"
         t.updateTile()
     }

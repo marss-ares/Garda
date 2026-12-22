@@ -63,7 +63,7 @@
         <activity
             android:name=".LauncherSettingsActivity"
             android:exported="false"
-            android:label="Setări Garda" />
+            android:label="Garda settings" />
 
         <!-- Tandem: legătura cu PC-ul (sunet, microfon, tastatură, clipboard, rotire) -->
         <activity
@@ -76,7 +76,7 @@
         <activity
             android:name=".KeyboardActivity"
             android:exported="false"
-            android:label="Tastatură PC"
+            android:label="PC keyboard"
             android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
 
         <activity
@@ -103,7 +103,7 @@
             android:name=".RotationTile"
             android:exported="true"
             android:icon="@drawable/ic_rotate"
-            android:label="Ecran întors"
+            android:label="Flip screen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

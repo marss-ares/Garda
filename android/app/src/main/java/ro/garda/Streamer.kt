@@ -268,7 +268,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                             written += writeSilence(track!!, pre, ch)
                             track!!.play()
                             stats.rxFormat = (if (codec == Protocol.CODEC_OPUS) "Opus" else "PCM") +
-                                " ${if (ch == 2) "stereo" else "mono"}, pachet ${fs * 1000f / Protocol.SAMPLE_RATE} ms"
+                                " ${if (ch == 2) "stereo" else "mono"}, packet ${fs * 1000f / Protocol.SAMPLE_RATE} ms"
                         }
                         val t = track!!
 
@@ -381,13 +381,13 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
     private fun describe(d: android.media.AudioDeviceInfo?): String {
         if (d == null) return "—"
         val kind = when (d.type) {
-            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "difuzorul telefonului"
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "phone speaker"
             android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "receptor"
-            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "căști cu fir"
-            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "căști Bluetooth"
-            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (apel)"
-            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "căști USB"
-            else -> "ieșire ${d.type}"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headphones"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth headphones"
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (call)"
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "USB headphones"
+            else -> "output ${d.type}"
         }
         val name = d.productName?.toString()?.takeIf { it.isNotBlank() && it != android.os.Build.MODEL }
         return if (name != null) "$kind ($name)" else kind
@@ -415,7 +415,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
             .setPerformanceMode(if (lowLatency) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_NONE)
             .setBufferSizeInBytes(bytes)
             .build()
-            .also { check(it.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack neinițializat" } }
+            .also { check(it.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack not initialized" } }
     }
 
     // ---------------- microfon telefon -> PC ----------------
@@ -431,7 +431,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
-            throw IllegalStateException("Nu pot deschide microfonul (permisiune?)")
+            throw IllegalStateException("Can't open the microphone (permission?)")
         }
         val enc = if (cfg.micCodec == Protocol.CODEC_OPUS) {
             OpusEncoder(Protocol.SAMPLE_RATE, 1, OpusApplication.OPUS_APPLICATION_RESTRICTED_LOWDELAY).apply {
@@ -449,7 +449,7 @@ class Streamer(val cfg: Config, private val ctx: android.content.Context) {
                 var got = 0
                 while (got < fs && running) {
                     val r = rec.read(pcm, got, fs - got)
-                    if (r < 0) throw IllegalStateException("eroare microfon: $r")
+                    if (r < 0) throw IllegalStateException("microphone error: $r")
                     got += r
                 }
                 if (!running) break
