@@ -6,6 +6,9 @@ plugins {
 }
 
 android {
+    // nu publicăm în Google Play: targetSdk 28 e ales intenționat (vezi defaultConfig)
+    lint { disable += "ExpiredTargetSdkVersion" }
+
     namespace = "ro.garda"
     compileSdk = 35
 
