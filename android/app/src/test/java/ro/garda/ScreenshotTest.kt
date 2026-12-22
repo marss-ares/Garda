@@ -86,6 +86,7 @@ class ScreenshotTest {
         val b = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
         shot(b.window.decorView, "5-ecran-jos")
 
+        RuntimeEnvironment.getApplication().getSharedPreferences("launcher", 0).edit().putInt("usableTop", 0).commit()
         val t = Robolectric.buildActivity(TandemActivity::class.java).setup().get()
         shot(t.window.decorView, "6-tandem")
     }
