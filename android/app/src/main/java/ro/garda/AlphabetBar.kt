@@ -41,6 +41,10 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private var touching = false
     private var fingerY = 0f
+    /** Ce se desenează: urmează degetul lin (nu sare) și arcul crește/scade treptat. */
+    private var shownY = 0f
+    private var amount = 0f
+    private var lastFrame = 0L
     private var current: String? = null
     private val loc = IntArray(2)
 
@@ -70,7 +74,18 @@ class AlphabetBar(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         if (letters.isEmpty()) return
-        if (!touching && !idleVisible) return
+        // animație: poziția arcului alunecă spre deget, mărimea arcului spre 1 (atingere) sau 0
+        val now = System.nanoTime()
+        val dt = if (lastFrame == 0L) 0.016f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.05f)
+        lastFrame = now
+        val k = 1f - exp(-dt * 22f).toFloat()
+        shownY += (fingerY - shownY) * k
+        val target = if (touching) 1f else 0f
+        amount += (target - amount) * (1f - exp(-dt * 16f).toFloat())
+        if (kotlin.math.abs(target - amount) < 0.01f) amount = target
+        val moving = kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target
+        if (moving) postInvalidateOnAnimation() else lastFrame = 0L
+        if (amount == 0f && !idleVisible) return
         val st = step()
         val base = minOf(letterSizeDp * d, st * 0.85f)
         for ((i, l) in letters.withIndex()) {
@@ -78,16 +93,16 @@ class AlphabetBar(ctx: Context) : View(ctx) {
             var x = width - 14 * d
             var size = base
             var col = color and 0x00FFFFFF or (0x70 shl 24)
-            if (touching) {
+            if (amount > 0f) {
                 // valul: deplasare și mărire după distanța față de deget (clopot Gauss).
                 // Arc (Niagara): larg și adânc, toate literele se curbează spre stânga.
                 val spread = if (arc) st * 7f else st * 2.2f
                 val depth = if (arc) width * 0.42f else 56 * d
-                val dist = (cy - fingerY) / spread
-                val w = exp(-(dist * dist)).toFloat()
+                val dist = (cy - shownY) / spread
+                val w = exp(-(dist * dist)).toFloat() * amount
                 x -= w * depth
                 size = base + w * (if (arc) 7 else 16) * d
-                col = color
+                col = if (amount > 0.5f) color else col
             }
             paint.textSize = size
             if (touching && l == current) {
@@ -109,12 +124,13 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - 34 * d) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) anchorY = e.y
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; if (amount == 0f) shownY = e.y }
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touching = true
                 fingerY = e.y
-                // cât timp degetul e pe bară (sau aproape), alegem litera; spre stânga alege launcher-ul aplicația
-                if (e.x > width - 64 * d) {
+                // cât timp degetul e pe jumătatea din dreapta (pe arc), alegem litera după înălțime;
+                // mai la stânga alege launcher-ul aplicația din listă
+                if (e.x > width * 0.5f) {
                     val l = letters[indexAt(e.y)]
                     if (l != current) {
                         current = l

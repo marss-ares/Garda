@@ -15,16 +15,18 @@ class HomeStyle(ctx: Context) {
     val weight = p.getInt("favWeight", 1)           // 0 subțire, 1 normal, 2 gros
     val clockSize = p.getInt("clockSize", 64)       // sp, 0 = ascuns
     val dateSize = p.getInt("dateSize", 15)         // sp
-    val listText = p.getInt("listSize", 19)         // sp, lista cu toate aplicațiile
-    val listIcon = p.getInt("listIcon", 38)         // dp, 0 = fără
+    private val same = p.getBoolean("listSame", true) // lista arată ca ecranul principal
+    val listText = if (same) textSize else p.getInt("listSize", 19)   // sp, lista cu toate aplicațiile
+    val listIcon = if (same) iconSize else p.getInt("listIcon", 38)   // dp, 0 = fără
     val letterSize = p.getInt("letterSize", 10)     // dp, literele din bară
-    val listSpacing = p.getInt("listSpacing", 9)    // dp, distanța dintre aplicații în listă
+    val listSpacing = if (same) spacing else p.getInt("listSpacing", 9) // dp, distanța dintre aplicații în listă
+    val listSide = if (same) side else 16
     val animSpeed = p.getInt("animSpeed", 100)      // %, 0 = fără animații
     val morphRadius = p.getInt("morphRadius", 28)   // dp, colțurile animației butonului de acțiune
     val bubble = p.getBoolean("letterBubble", true) // cercul mare cu litera, sus în stânga
-    val alphaHeight = p.getInt("alphaHeight", 55)   // % din înălțime ocupat de alfabet
-    val alphaPos = p.getInt("alphaPos", 62)         // % poziția centrului (0 sus, 100 jos)
-    val alphaFollow = p.getBoolean("alphaFollow", true) // alfabetul se centrează unde pui degetul
+    val alphaHeight = p.getInt("alphaHeight2", 55)   // % din înălțime ocupat de alfabet
+    val alphaPos = p.getInt("alphaPos2", 100)        // % poziția (0 sus, 100 jos, ca în Niagara)
+    val alphaFollow = p.getBoolean("alphaFollow2", false) // alfabetul se centrează unde pui degetul
     val clockWeight = p.getInt("clockWeight", 0)    // 0 subțire, 1 normal, 2 gros
     val showBattery = p.getBoolean("showBattery", false)
     val showCalendar = p.getBoolean("showCalendar", false)

@@ -95,10 +95,12 @@ object Notifs {
 
     fun mediaInfo(): MediaInfo? {
         val c = media ?: return null
-        val md = c.metadata ?: return null
-        val title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: return null
-        val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""
-        val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val md = c.metadata
+        // unele aplicații (YouTube, browsere) nu dau titlu imediat: sesiunea contează oricum
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: ""
+        if (md == null && c.playbackState == null) return null
+        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""
+        val art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         return MediaInfo(title, artist, art, c.playbackState?.state == PlaybackState.STATE_PLAYING, c.packageName)
     }
 }

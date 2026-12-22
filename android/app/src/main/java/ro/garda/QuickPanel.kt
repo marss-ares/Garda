@@ -62,14 +62,24 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             text = SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(Date()); textSize = 13f; setTextColor(0x99FFFFFF.toInt())
         })
         head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
+        // bateria: mare, în dreapta orei
         battery()?.let { (lvl, chg) ->
-            head.addView(TextView(a).apply {
-                text = "$lvl%" + if (chg) " ⚡" else ""; textSize = 15f; setTextColor(Color.WHITE)
-                setCompoundDrawablesRelative(a.getDrawable(R.drawable.lc_battery_medium)!!.mutate().apply { setTint(Color.WHITE); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
-                compoundDrawablePadding = dp(6)
+            head.addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(14), dp(8))
+                background = GradientDrawable().apply { setColor(if (lvl <= 15 && !chg) 0x55E0565B else OFF); cornerRadius = 18 * d }
+                addView(ImageView(a).apply {
+                    setImageResource(if (chg) R.drawable.lc_battery_charging else R.drawable.lc_battery_medium)
+                    imageTintList = ColorStateList.valueOf(if (chg) 0xFF34C759.toInt() else Color.WHITE)
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(TextView(a).apply {
+                    text = "$lvl%"; textSize = 20f; setTextColor(Color.WHITE); setPadding(dp(8), 0, 0, 0)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                })
             })
         }
         box.addView(head)
+        calendar()
 
         // dalele
         val tiles = mutableListOf<View>()
@@ -130,6 +140,70 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             setPadding(0, dp(10), 0, 0)
         })
     }
+
+    /** Următoarele evenimente din calendar (Google Calendar se sincronizează aici). */
+    private fun calendar() {
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply { setColor(OFF); cornerRadius = 22 * d }
+        }
+        if (a.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            card.addView(TextView(a).apply {
+                text = "Show your calendar here"; textSize = 14f; setTextColor(Color.WHITE)
+                setCompoundDrawablesRelative(a.getDrawable(R.drawable.lc_calendar)!!.mutate().apply { setTint(Color.WHITE); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+                compoundDrawablePadding = dp(10); setPadding(0, dp(4), 0, dp(4))
+            })
+            card.setOnClickListener { a.requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31) }
+            box.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            return
+        }
+        val evs = events(3)
+        val tf = SimpleDateFormat("HH:mm", Locale.ENGLISH)
+        if (evs.isEmpty()) card.addView(TextView(a).apply { text = "No events today or tomorrow"; textSize = 13f; setTextColor(0x99FFFFFF.toInt()); setPadding(0, dp(4), 0, dp(4)) })
+        for ((title, begin, allDay, color) in evs) {
+            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+            r.addView(View(a).apply { background = GradientDrawable().apply { setColor(if (color != 0) color else G); cornerRadius = 2 * d } },
+                LinearLayout.LayoutParams(dp(4), dp(28)).apply { marginEnd = dp(10) })
+            val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(TextView(a).apply { text = title; textSize = 14f; setTextColor(Color.WHITE); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+            val day = if (android.text.format.DateUtils.isToday(begin)) "Today" else "Tomorrow"
+            t.addView(TextView(a).apply { text = if (allDay) "$day · all day" else "$day · ${tf.format(Date(begin))}"; textSize = 12f; setTextColor(0x99FFFFFF.toInt()) })
+            r.addView(t)
+            card.addView(r)
+        }
+        card.setOnClickListener {
+            runCatching {
+                a.startActivity(Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+                    .appendPath(System.currentTimeMillis().toString()).build()))
+            }
+        }
+        box.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+    }
+
+    private data class Ev(val title: String, val begin: Long, val allDay: Boolean, val color: Int)
+
+    private fun events(max: Int): List<Ev> = runCatching {
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 2); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0) }
+        val I = android.provider.CalendarContract.Instances::class.java
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().let {
+            android.content.ContentUris.appendId(it, now - 86_400_000L); android.content.ContentUris.appendId(it, cal.timeInMillis); it.build()
+        }
+        val out = ArrayList<Ev>()
+        a.contentResolver.query(uri, arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
+            android.provider.CalendarContract.Instances.END, android.provider.CalendarContract.Instances.ALL_DAY, android.provider.CalendarContract.Instances.DISPLAY_COLOR),
+            null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+            while (c.moveToNext() && out.size < max) {
+                val allDay = c.getInt(3) == 1
+                val begin = c.getLong(1); val endT = c.getLong(2)
+                if (endT < now) continue
+                // evenimentele de o zi întreagă sunt în UTC: le arătăm doar dacă sunt azi/mâine local
+                out += Ev(c.getString(0) ?: "(no title)", if (allDay) begin - java.util.TimeZone.getDefault().getOffset(begin) else begin, allDay, c.getInt(4))
+            }
+        }
+        @Suppress("UNUSED_VARIABLE") val unused = I
+        out
+    }.getOrDefault(emptyList())
 
     private fun open(action: String) { runCatching { a.startActivity(Intent(action)) } }
 

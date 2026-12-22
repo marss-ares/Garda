@@ -199,8 +199,13 @@ class LauncherActivity : Activity() {
     private fun buildUi() {
         root = GestureFrame(this).apply {
             // glisare de la stânga la dreapta pe ecranul principal: setările rapide
-            onSwipeRight = { if (drawer.visibility != View.VISIBLE && quick.visibility != View.VISIBLE) openQuick() }
-            onSwipeLeft = { if (quick.visibility == View.VISIBLE) closeQuick() }
+            // setările rapide urmează degetul: spre dreapta se deschid, spre stânga se închid
+            canHDrag = { dx -> drawer.visibility != View.VISIBLE && panel.visibility != View.VISIBLE &&
+                ((quick.visibility != View.VISIBLE && dx > 0) || (quick.visibility == View.VISIBLE && dx < 0)) }
+            onHDrag = { dx -> dragQuick(dx) }
+            onHDragEnd = { dx, vx -> endDragQuick(dx, vx) }
+            edgeFree = { quick.visibility == View.VISIBLE }
+            onPullCancel = { resetReach() }
             // ecran stricat sus: tragi în jos și tot ecranul principal coboară după deget
             canPull = {
                 (style ?: HomeStyle(this@LauncherActivity)).reach && drawer.visibility != View.VISIBLE &&
@@ -370,9 +375,10 @@ class LauncherActivity : Activity() {
             color = textOnWall
             // litera curentă: cerc deschis la culoare, cu litera închisă (ca în Niagara)
             accent = 0xEEE8EAED.toInt(); onAccent = 0xFF2A2B2F.toInt()
-            onLetter = { l, y -> showBubble(l); if (listMode()) scrollToLetter(l) else showPanel(l, y) }
-            onMove = { x, y -> if (!listMode()) hover(x, y) }
-            onRelease = { l, x, y -> hideBubble(); if (listMode()) adapter.setActive(null) else release(l, x, y) }
+            // în lista completă (sau modul „Full list”) bara derulează lista; altfel doar aplicațiile literei
+            onLetter = { l, y -> showBubble(l); if (listMode() || drawer.visibility == View.VISIBLE) scrollToLetter(l) else showPanel(l, y) }
+            onMove = { x, y -> if (!listMode() && drawer.visibility != View.VISIBLE) hover(x, y) }
+            onRelease = { l, x, y -> hideBubble(); if (listMode() || drawer.visibility == View.VISIBLE) adapter.setActive(null) else release(l, x, y) }
         }
         root.addView(bar, FrameLayout.LayoutParams(-1, -1, Gravity.END))
         root.addView(trail, FrameLayout.LayoutParams(-1, -1))
@@ -447,7 +453,8 @@ class LauncherActivity : Activity() {
         bottom.requestLayout()
         quick.setPadding(dp(20), insetTop + off + dp(20), dp(20), insetBot + dp(20))
         quick.gravity = Gravity.BOTTOM
-        drawer.setPadding(dp(16), insetTop + off + dp(12), dp(40), insetBot)
+        drawer.setPadding(dp(st.listSide), insetTop + off + dp(12), dp(40), insetBot)
+        (panel.layoutParams as FrameLayout.LayoutParams).marginStart = dp(st.side)
         bar.setPadding(0, insetTop + off, 0, 0)
     }
 
@@ -1211,6 +1218,39 @@ class LauncherActivity : Activity() {
         home.setRenderEffect(if (on) android.graphics.RenderEffect.createBlurEffect(28 * d, 28 * d, android.graphics.Shader.TileMode.CLAMP) else null)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        rebuild()
+        if (quick.visibility == View.VISIBLE) buildQuick()
+    }
+
+    private var dragOpening = false
+
+    /** Panoul urmează degetul. La început hotărâm dacă deschidem sau închidem. */
+    private fun dragQuick(dx: Float) {
+        val w = quick.layoutParams.width.toFloat()
+        if (quick.visibility != View.VISIBLE) {
+            dragOpening = true
+            bar.visibility = View.GONE
+            buildQuick()
+            quick.visibility = View.VISIBLE
+            scrim.visibility = View.VISIBLE; scrim.alpha = 0f
+            blurHome(true)
+        } else if (quick.translationX == 0f && dx < 0) dragOpening = false
+        val tx = (if (dragOpening) -w + dx else dx).coerceIn(-w, 0f)
+        quick.translationX = tx
+        scrim.alpha = 1f + tx / w
+    }
+
+    private fun endDragQuick(dx: Float, vx: Float) {
+        val w = quick.layoutParams.width.toFloat()
+        val open = if (dragOpening) (dx > w * 0.3f || vx > 900f) && vx > -600f else !(dx < -w * 0.3f || vx < -900f) || vx > 600f
+        if (open) {
+            Tween.prop(quick, "x", 0f, dur(180), Tween.DECEL)
+            Tween.prop(scrim, "a", 1f, dur(180))
+        } else closeQuick()
+    }
+
     internal fun openQuick() {
         // cât sunt deschise setările rapide, marginea din dreapta nu mai deschide alfabetul
         // (gestul „înapoi” de pe margine nu trebuie să ajungă la bara de litere)
@@ -1238,7 +1278,7 @@ class LauncherActivity : Activity() {
 
     // ------------------------------------------------------------------ bara de litere + panou
 
-    private val rowH get() = dp(62)
+    private val rowH get() = dp(maxOf((style ?: HomeStyle(this)).listIcon, 24) + 2 * (style ?: HomeStyle(this)).listSpacing)
     private val headH get() = dp(40)
 
     /** Doar aplicațiile literei, ca o listă simplă în stânga (stil Niagara). */
@@ -1253,14 +1293,14 @@ class LauncherActivity : Activity() {
         val maxRows = ((root.height - insetTop - insetBot - dp(160)) / rowH).coerceIn(3, 10)
         for (a in panelApps.take(maxRows)) {
             val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(8), 0)
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
                 setOnClickListener { closePanel(); launch(a) }
                 setOnLongClickListener { appMenu(it, a, false); true }
             }
             val isz = if (st.listIcon > 0) st.listIcon else 44
             r.addView(ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(isz), dp(isz)).apply { marginEnd = dp(18) })
             r.addView(TextView(this).apply {
-                text = a.label; textSize = st.listText.toFloat(); setTextColor(Color.WHITE); isSingleLine = true
+                text = a.label; textSize = st.listText.toFloat(); setTextColor(Color.WHITE); isSingleLine = true; typeface = st.typeface()
                 ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(4f, 0f, 1f, 0x66000000)
             })
             panel.addView(r, LinearLayout.LayoutParams(-1, rowH))
@@ -1286,7 +1326,7 @@ class LauncherActivity : Activity() {
     private fun hover(x: Float, y: Float) {
         if (panel.visibility != View.VISIBLE) return
         val loc = IntArray(2); panel.getLocationOnScreen(loc)
-        val inside = x < loc[0] + panel.width + dp(40)
+        val inside = x < root.width * 0.5f
         val idx = if (inside) ((y - loc[1] - headH) / rowH).toInt() else -1
         val n = panel.childCount - 1
         val h = if (idx in 0 until n && y >= loc[1] + headH) idx else -1
@@ -1307,6 +1347,8 @@ class LauncherActivity : Activity() {
         when {
             pick != null -> { closePanel(); launch(pick) }
             letter == null || x < 0 -> closePanel()
+            // ridici degetul pe literă: lista completă, deschisă la litera aceea
+            else -> { closePanel(); openDrawer(letter, false) }
         }
     }
 
@@ -1442,7 +1484,7 @@ class LauncherActivity : Activity() {
             iv.visibility = if (st.listIcon > 0) View.VISIBLE else View.GONE
             (iv.layoutParams as LinearLayout.LayoutParams).apply { width = dp(st.listIcon); height = dp(st.listIcon) }
             iv.setImageDrawable(a.icon)
-            (row.getChildAt(1) as TextView).apply { text = a.label; textSize = st.listText.toFloat() }
+            (row.getChildAt(1) as TextView).apply { text = a.label; textSize = st.listText.toFloat(); typeface = st.typeface() }
             return row
         }
     }

@@ -68,6 +68,7 @@ class LauncherSettingsActivity : Activity() {
         listOf("Favorites", R.drawable.lc_star, 0xFFE8B23A, "Order and remove"),
         listOf("Hidden apps", R.drawable.lc_eye_off, 0xFF7A7F88, "Apps not shown in the list"),
         listOf("Screen (broken top area)", R.drawable.lc_move_vertical, 0xFFE0565B, "Use only the bottom, pull down"),
+        listOf("Permissions", R.drawable.lc_shield_check, 0xFF34A853, "Everything Garda can use on your phone"),
         listOf("Tandem · link with the PC", R.drawable.lc_monitor, 0xFF13885B, "PC sound, mic, keyboard, clipboard"),
     )
 
@@ -133,6 +134,11 @@ class LauncherSettingsActivity : Activity() {
                 LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(66); marginEnd = dp(12) })
         }
         root.addView(card)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        build()
     }
 
     @Deprecated("Deprecated in Java")
@@ -335,10 +341,10 @@ class LauncherSettingsActivity : Activity() {
         home.addView(text(if (mode == "list") "Slide on the letters and the full app list scrolls to that letter; then tap the app."
             else "Slide on the letters: the letters curve around your finger and only that letter's apps show on the left. Slide onto an app and lift to open it, or lift on the letter and tap.", 12f, th.sub)
             .apply { setPadding(0, dp(6), 0, 0) })
-        switch(home, "Alphabet follows your finger", "alphaFollow", true, R.drawable.lc_move_vertical,
+        switch(home, "Alphabet follows your finger", "alphaFollow2", false, R.drawable.lc_move_vertical,
             { if (it) "Put your finger anywhere on the edge: the letters center there, small moves reach all of them" else "Letters stay in a fixed place" })
-        slider(home, "Alphabet height", "alphaHeight", 55, 25, 100, "%")
-        slider(home, "Alphabet position (top → bottom)", "alphaPos", 62, 0, 100, "%")
+        slider(home, "Alphabet height", "alphaHeight2", 55, 25, 100, "%")
+        slider(home, "Alphabet position (top → bottom)", "alphaPos2", 100, 0, 100, "%")
 
         val tandem = section("Tandem · link with the PC", R.drawable.lc_monitor)
         tandem.addView(text("PC sound on the phone, phone mic on the PC, phone as keyboard, clipboard and screen rotation.", 13f, th.sub))
@@ -452,6 +458,58 @@ class LauncherSettingsActivity : Activity() {
         switch(scr, "Snap back when you lift your finger", "reachSnap", false, R.drawable.lc_rotate_ccw,
             { if (it) "The screen goes back up as soon as you lift your finger" else "Stays down so you can tap, returns after 10 s or on Back" })
 
+        // toate permisiunile într-un loc
+        val perm = section("Permissions", R.drawable.lc_shield_check)
+        perm.addView(text("Tap a row to allow it. Green = allowed. If Android says a setting is restricted, open App info › ⋮ › Allow restricted settings first.", 13f, th.sub))
+        val nmgr = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val pmgr = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        fun runtime(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        fun permRow(icon: Int, title: String, why: String, ok: Boolean, grant: () -> Unit) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12)); background = clickable(0xFF26272C.toInt())
+                setOnClickListener { runCatching { grant() } }
+            }
+            r.addView(ImageView(this).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) 0xFF13885B.toInt() else 0xFF3A3B41.toInt()) }
+            }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(text(title, 15f))
+            t.addView(text(why, 12f, th.sub))
+            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(text(if (ok) "Allowed" else "Allow", 13f, if (ok) 0xFF34C759.toInt() else th.text).apply {
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = GradientDrawable().apply { setColor(if (ok) 0x2234C759 else 0x22FFFFFF); cornerRadius = 12 * d }
+            })
+            perm.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+        fun open(action: String, pkg: Boolean = false) =
+            startActivity(Intent(action).apply { if (pkg) data = android.net.Uri.parse("package:$packageName") })
+        permRow(R.drawable.lc_smartphone, "Default home app", "Garda opens when you press Home", DefaultHome.isDefault(this)) { DefaultHome.request(this) }
+        permRow(R.drawable.lc_bell, "Notification access", "Music button and player, notification counts", Notifs.hasAccess(this)) { startActivity(Notifs.accessIntent()) }
+        permRow(R.drawable.lc_layout_grid, "Display over other apps", "Flip / rotate the whole screen", Rotation.canDraw(this)) { startActivity(Rotation.permissionIntent(this)) }
+        permRow(R.drawable.lc_sun_medium, "Modify system settings", "Brightness slider in quick settings", android.provider.Settings.System.canWrite(this)) {
+            open(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, true)
+        }
+        permRow(R.drawable.lc_moon, "Do not disturb access", "Do not disturb and silent mode in quick settings", nmgr.isNotificationPolicyAccessGranted) {
+            open(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+        }
+        permRow(R.drawable.lc_calendar, "Calendar", "Next events on the home screen and in quick settings", runtime(android.Manifest.permission.READ_CALENDAR)) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
+        }
+        permRow(R.drawable.lc_mic, "Microphone", "Tandem: phone microphone on the PC", runtime(android.Manifest.permission.RECORD_AUDIO)) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 32)
+        }
+        permRow(R.drawable.lc_bell, "Show notifications", "Tandem status while it runs", nmgr.areNotificationsEnabled()) {
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+        permRow(R.drawable.lc_battery_charging, "No battery limits", "Tandem keeps sound going with the screen off", pmgr.isIgnoringBatteryOptimizations(packageName)) {
+            open(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        }
+        permRow(R.drawable.lc_info, "App info", "All other Android settings for Garda", true) { open(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }
+
         // aplicații ascunse
         val hid = section("Hidden apps", R.drawable.lc_eye_off)
         hid.addView(text("They don't appear in the list or search. You can also hide one by long-pressing it › Hide from list.", 13f, th.sub))
@@ -546,10 +604,14 @@ class LauncherSettingsActivity : Activity() {
         slider(look, "Left margin", "sidePad", 20, 0, 96, "dp")
         slider(look, "Clock size (0 = hidden)", "clockSize", 64, 0, 110, "sp")
         slider(look, "Date size", "dateSize", 15, 10, 28, "sp")
-        slider(look, "App list: text size", "listSize", 19, 12, 32, "sp")
-        slider(look, "App list: icon size (0 = none)", "listIcon", 38, 0, 64, "dp")
         slider(look, "Alphabet letter size", "letterSize", 10, 7, 20, "dp")
-        slider(look, "App list: spacing between apps", "listSpacing", 9, 0, 28, "dp")
+        switch(look, "App list looks like the home screen", "listSame", true, R.drawable.lc_layout_grid,
+            { if (it) "Same text size, icon size, spacing and margin in the alphabet list" else "Set the app list separately" }) { build() }
+        if (!lp.getBoolean("listSame", true)) {
+            slider(look, "App list: text size", "listSize", 19, 12, 32, "sp")
+            slider(look, "App list: icon size (0 = none)", "listIcon", 38, 0, 64, "dp")
+            slider(look, "App list: spacing between apps", "listSpacing", 9, 0, 28, "dp")
+        }
         switch(look, "Big letter bubble (top left)", "letterBubble", true, R.drawable.lc_circle,
             { if (it) "While you slide on the letters, the letter shows big in a circle" else "Off" })
         switch(look, "Sort apps by usage in each letter", "sortUsage", true, R.drawable.lc_activity,
