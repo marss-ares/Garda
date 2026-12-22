@@ -194,7 +194,7 @@ class LauncherActivity : Activity() {
                 (style ?: HomeStyle(this@LauncherActivity)).reach && drawer.visibility != View.VISIBLE &&
                     quick.visibility != View.VISIBLE && !favScroll.canScrollVertically(-1)
             }
-            onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f); bottom.translationY = home.translationY }
+            onPull = { dy -> root.removeCallbacks(reachReset); home.translationY = dy.coerceAtMost(root.height * 0.75f); this@LauncherActivity.bottom.translationY = home.translationY }
             onPullEnd = { dy -> pullEnd(dy) }
         }
 
