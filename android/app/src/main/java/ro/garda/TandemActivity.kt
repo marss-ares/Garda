@@ -361,7 +361,7 @@ class TandemActivity : Activity() {
         val r3 = row(root, 6)
         Tile(r3, R.drawable.lc_lock, "Lock PC", "lock the PC screen") {
             val c = Engine.control
-            if (c == null) toast("Connect first") else { c.lockPc(); toast("PC locked") }
+            if (c == null || !c.connected) toast("Not connected to the PC yet") else { c.lockPc(); toast("Locking the PC…") }
         }
 
         // ---- întârziere

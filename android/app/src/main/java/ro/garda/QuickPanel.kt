@@ -40,13 +40,23 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     private val d = a.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
     // dalele aprinse: culoarea din fundal, mai slabă (amestecată cu alb), ca textul închis să se citească
-    private val ON = soft(Accent.c(a))
+    private val ON = tileColor(a)
     private val OFF = 0x1FFFFFFF
     private val G get() = Accent.c(a)
     private val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     companion object {
+        /** Culoarea dalelor aprinse: din fundal (deschisă), din tema telefonului (Material You) sau aleasă. */
+        fun tileColor(ctx: Context): Int {
+            val p = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+            return when (p.getString("qsColor", "wall")) {
+                "system" -> if (Build.VERSION.SDK_INT >= 31) ctx.getColor(android.R.color.system_accent1_100) else soft(Accent.c(ctx))
+                "custom" -> p.getInt("qsCustom", 0xFFB8E6CF.toInt())
+                else -> soft(Accent.c(ctx))
+            }
+        }
+
         /** Culoarea de accent, deschisă: 72% alb + 28% accent. */
         fun soft(c: Int): Int {
             fun mix(x: Int) = (x * 0.28f + 255 * 0.72f).toInt().coerceIn(0, 255)
@@ -386,7 +396,7 @@ class Slider(ctx: Context, private val icon: Int, initial: Float, private val ch
         set(v) { field = v.coerceIn(0f, 1f); invalidate() }
     var valueToPos: (Float) -> Float = { it }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FFFFFFF }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = QuickPanel.soft(Accent.c(ctx)) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = QuickPanel.tileColor(ctx) }
     private val ic = context.getDrawable(icon)!!.mutate()
     private val r = RectF()
 

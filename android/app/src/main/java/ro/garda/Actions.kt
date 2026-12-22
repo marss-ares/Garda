@@ -70,8 +70,8 @@ object Actions {
             action.startsWith("app:") -> AppRepo.find(action.removePrefix("app:"))?.let { AppRepo.launch(a, it) }
             action == "lockpc" -> {
                 val c = Engine.control
-                if (c == null) Toast.makeText(a, "Connect Tandem first", Toast.LENGTH_SHORT).show()
-                else { c.lockPc(); Toast.makeText(a, "PC locked", Toast.LENGTH_SHORT).show() }
+                if (c == null || !c.connected) Toast.makeText(a, "Tandem isn't connected to the PC", Toast.LENGTH_SHORT).show()
+                else { c.lockPc(); Toast.makeText(a, "Locking the PC…", Toast.LENGTH_SHORT).show() }
             }
             action == "folder" -> launcher("folder")
             action == "web" -> {

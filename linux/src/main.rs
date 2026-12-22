@@ -296,7 +296,8 @@ const NAV: [(Tab, &str, &str); 6] = [
 ];
 
 /// Ce se poate căuta din bara laterală: (nume, cuvinte cheie, pagină).
-const SEARCH: [(&str, &str, Tab); 16] = [
+const SEARCH: [(&str, &str, Tab); 17] = [
+    ("Sună telefonul (găsește-l)", "gaseste telefon find phone suna pierdut", Tab::Home),
     ("IP-ul PC-ului", "ip adresa conectare telefon", Tab::Home),
     ("Dispozitive conectate", "telefon dispozitive conectate", Tab::Home),
     ("Întârziere (presetări)", "intarziere latenta lag presetari rapid", Tab::Home),
@@ -489,14 +490,15 @@ impl App {
         let Some(engine) = &self.engine else { return };
         let s = engine.shared.clone();
 
-        // găsește-mi telefonul
-        if let Some(ctl) = engine.control.clone() {
+        // găsește-mi telefonul (mereu vizibil, primul pe pagina principală)
+        {
+            let ctl = engine.control.clone();
             card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Nu-ți găsești telefonul?").strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if primary(ui, "Sună telefonul") {
-                            let n = ctl.ring_phones();
+                            let n = ctl.as_ref().map(|c| c.ring_phones()).unwrap_or(0);
                             s.log(if n == 0 { "Niciun telefon conectat la tastatură/clipboard: deschide Tandem pe telefon".to_string() }
                                   else { "Telefonul sună (și pe silențios). Oprește-l din ecranul lui.".to_string() });
                         }

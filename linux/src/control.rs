@@ -148,8 +148,7 @@ impl Control {
                     }
                 }
                 C_LOCK_PC => {
-                    log("\u{E0B2} Telefonul a cerut blocarea PC-ului".to_string());
-                    lock_pc();
+                    log(format!("Telefonul a cerut blocarea PC-ului: {}", lock_pc()));
                 }
                 _ => {}
             }
@@ -215,22 +214,32 @@ fn read_full(s: &mut TcpStream, buf: &mut [u8], running: &AtomicBool) -> std::io
     Ok(true)
 }
 
-/// Blochează ecranul PC-ului (ca Super+L / Win+L).
+/// Blochează ecranul PC-ului (ca Super+L / Win+L). Întoarce ce a mers (pentru jurnal).
 #[cfg(not(windows))]
-fn lock_pc() {
+fn lock_pc() -> String {
     use std::process::Command;
-    // întâi sesiunea curentă prin systemd, apoi variantele desktop-urilor
-    let tries: &[&[&str]] = &[
-        &["loginctl", "lock-session"],
-        &["dbus-send", "--session", "--dest=org.freedesktop.ScreenSaver", "--type=method_call", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.Lock"],
-        &["xdg-screensaver", "lock"],
-    ];
-    for t in tries {
-        if Command::new(t[0]).args(&t[1..]).status().is_ok_and(|s| s.success()) { return; }
+    let sid = std::env::var("XDG_SESSION_ID").unwrap_or_default();
+    // încercăm pe rând: sesiunea systemd, GNOME, KDE/freedesktop, X11
+    let mut tries: Vec<Vec<String>> = Vec::new();
+    if !sid.is_empty() { tries.push(vec!["loginctl".into(), "lock-session".into(), sid.clone()]); }
+    tries.push(vec!["loginctl".into(), "lock-session".into()]);
+    tries.push("gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.Lock".split(' ').map(String::from).collect());
+    tries.push("dbus-send --session --print-reply --dest=org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver.Lock".split(' ').map(String::from).collect());
+    tries.push("dbus-send --session --print-reply --dest=org.freedesktop.ScreenSaver /org/freedesktop/ScreenSaver org.freedesktop.ScreenSaver.Lock".split(' ').map(String::from).collect());
+    tries.push(vec!["xdg-screensaver".into(), "lock".into()]);
+    tries.push(vec!["loginctl".into(), "lock-sessions".into()]);
+    let mut errs = Vec::new();
+    for t in &tries {
+        match Command::new(&t[0]).args(&t[1..]).output() {
+            Ok(o) if o.status.success() => return format!("blocat ({})", t[..2.min(t.len())].join(" ")),
+            Ok(o) => errs.push(format!("{}: {}", t[0], String::from_utf8_lossy(&o.stderr).trim())),
+            Err(e) => errs.push(format!("{}: {e}", t[0])),
+        }
     }
+    format!("NU am putut bloca: {}", errs.join(" | "))
 }
 
 #[cfg(windows)]
-fn lock_pc() {
-    unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() };
+fn lock_pc() -> String {
+    if unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() } != 0 { "blocat".into() } else { "NU am putut bloca".into() }
 }

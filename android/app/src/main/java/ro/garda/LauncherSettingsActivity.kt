@@ -607,6 +607,25 @@ class LauncherSettingsActivity : Activity() {
         }
         switch(look, "Colors from your wallpaper", "wallColors", true, R.drawable.lc_palette,
             { if (it) "Buttons, letter circle and highlights take the main color of your wallpaper" else "Garda green" }) { Accent.reset(); build() }
+        // culoarea setărilor rapide
+        look.addView(text("Quick settings color", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        val qc = lp.getString("qsColor", "wall")
+        val qopts = listOf("wall" to "Wallpaper", "system" to "Phone theme", "custom" to "My color")
+        chips(look, qopts.map { it.second to (it.first == qc) }) { lp.edit().putString("qsColor", qopts[it].first).apply(); build() }
+        if (qc == "custom") {
+            val cur = lp.getInt("qsCustom", 0xFFB8E6CF.toInt())
+            val palette = listOf(0xFFB8E6CF, 0xFFA8D8FF, 0xFFC9C2FF, 0xFFFFC2E0, 0xFFFFD3B0, 0xFFFFF0A8, 0xFFD7F5A8, 0xFFE8EAED,
+                0xFF7FD6B0, 0xFF6FB6FF, 0xFFA594FF, 0xFFFF8FB8, 0xFFFFA866, 0xFFFFDB4D, 0xFFB5E66B, 0xFF9AA0A6).map { it.toInt() }
+            for (rowCols in palette.chunked(8)) {
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+                for (c in rowCols) r.addView(View(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); if (c == cur) setStroke(dp(3), Color.WHITE) }
+                    setOnClickListener { lp.edit().putInt("qsCustom", c).apply(); build() }
+                }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+                look.addView(r)
+            }
+        }
+
         look.addView(text("Icon shape", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val curShape = IconShape.current(this)
         chips(look, IconShape.shapes.take(3).map { it.second to (it.first == curShape) }) { IconShape.set(this, IconShape.shapes[it].first); build() }
