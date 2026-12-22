@@ -40,7 +40,6 @@ class Sheet(private val a: Activity) {
         const val BG = 0xFF161719.toInt()
         const val ROW = 0xFF26272C.toInt()
         const val CIRCLE = 0xFF3A3B41.toInt()
-        const val G = 0xFF13885B.toInt()
     }
 
     init {
@@ -159,7 +158,7 @@ class Sheet(private val a: Activity) {
             r.addView(TextView(a).apply {
                 text = label; textSize = 16f; gravity = Gravity.CENTER
                 setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply { setColor(if (primary) G else ROW); cornerRadius = 18 * d }, null)
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply { setColor(if (primary) Accent.c(a) else ROW); cornerRadius = 18 * d }, null)
                 setOnClickListener { dismiss(f) }
             }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { if (i > 0) marginStart = dp(8) })
         }

@@ -56,7 +56,7 @@ class LauncherSettingsActivity : Activity() {
     // ---- pagini: lista de categorii, apoi o categorie deschisă
     private var page: String? = null
     private val CARD = 0xFF1C1D21.toInt()
-    private val G = 0xFF13885B.toInt()
+    private val G get() = Accent.c(this)
 
     /** Categoriile din pagina principală: titlu (= numele secțiunii), iconiță, culoare, descriere. */
     private val categories = listOf(
@@ -476,7 +476,7 @@ class LauncherSettingsActivity : Activity() {
             r.addView(ImageView(this).apply {
                 setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) 0xFF13885B.toInt() else 0xFF3A3B41.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) Accent.c(this) else 0xFF3A3B41.toInt()) }
             }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(text(title, 15f))
@@ -586,6 +586,8 @@ class LauncherSettingsActivity : Activity() {
             }
             sh.show()
         }
+        switch(look, "Colors from your wallpaper", "wallColors", true, R.drawable.lc_palette,
+            { if (it) "Buttons, letter circle and highlights take the main color of your wallpaper" else "Garda green" }) { Accent.reset(); build() }
         look.addView(text("Icon shape", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val curShape = IconShape.current(this)
         chips(look, IconShape.shapes.take(3).map { it.second to (it.first == curShape) }) { IconShape.set(this, IconShape.shapes[it].first); build() }

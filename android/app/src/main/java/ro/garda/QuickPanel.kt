@@ -41,7 +41,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     private fun dp(v: Int) = (v * d).toInt()
     private val ON = 0xFFE8EAED.toInt()
     private val OFF = 0x1FFFFFFF
-    private val G = 0xFF13885B.toInt()
+    private val G get() = Accent.c(a)
     private val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -215,7 +215,8 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     }
 
     /** O dală: iconiță în cerc, nume și stare; aprinsă = deschisă la culoare. */
-    private fun tile(icon: Int, label: String, state: String, on: Boolean, tap: () -> Unit, settings: String?): View {
+    private fun tile(icon: Int, label: String, state: String, on: Boolean, tap: () -> Unit, settings: String?,
+                     waitFor: (() -> Boolean)? = null): View {
         val fg = if (on) 0xFF15161A.toInt() else Color.WHITE
         return LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -233,9 +234,32 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); tap() }
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                tap()
+                if (waitFor != null) loading(this, waitFor)
+            }
             if (settings != null) setOnLongClickListener { open(settings); true }
         }
+    }
+
+    /** Cât se schimbă starea (Wi-Fi / Bluetooth durează o clipă): iconița pulsează și scrie „…”, apoi dala se actualizează. */
+    private fun loading(tile: LinearLayout, done: () -> Boolean) {
+        val icon = tile.getChildAt(0)
+        val sub = (tile.getChildAt(1) as LinearLayout).getChildAt(1) as TextView
+        sub.text = "Working…"
+        val t0 = System.currentTimeMillis()
+        var pulse: Tween? = null
+        fun beat(up: Boolean) { pulse = Tween(420, Tween.EASE, { icon.alpha = if (up) 0.35f + 0.65f * it else 1f - 0.65f * it }, { if (tile.isAttachedToWindow) beat(!up) }).start() }
+        beat(false)
+        val check = object : Runnable {
+            override fun run() {
+                if (!tile.isAttachedToWindow) { pulse?.cancel(); return }
+                if (runCatching(done).getOrDefault(true) || System.currentTimeMillis() - t0 > 6000) { pulse?.cancel(); icon.alpha = 1f; build() }
+                else tile.postDelayed(this, 150)
+            }
+        }
+        tile.postDelayed(check, 150)
     }
 
     // ---- Wi-Fi: comutat direct dintr-o atingere
@@ -254,8 +278,8 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             // direct (merge pentru că Garda țintește Android 9); dacă sistemul refuză, panoul de jos
             @Suppress("DEPRECATION")
             val ok = runCatching { wm.setWifiEnabled(!on) }.getOrDefault(false)
-            if (ok) later(900) else open(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS)
-        }, Settings.ACTION_WIFI_SETTINGS)
+            if (!ok) open(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS)
+        }, Settings.ACTION_WIFI_SETTINGS, waitFor = { wm.isWifiEnabled != on && wm.wifiState != WifiManager.WIFI_STATE_ENABLING && wm.wifiState != WifiManager.WIFI_STATE_DISABLING })
     }
 
     // ---- Bluetooth: pornit / oprit direct dintr-o atingere
@@ -266,14 +290,14 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             if (ad != null) {
                 @Suppress("DEPRECATION", "MissingPermission")
                 val ok = runCatching { if (on) ad.disable() else ad.enable() }.getOrDefault(false)
-                if (ok) later(1200)
+                if (ok) {}
                 else if (on) open(Settings.ACTION_BLUETOOTH_SETTINGS)
                 else runCatching {
                     @Suppress("MissingPermission")
                     a.startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))
                 }
             }
-        }, Settings.ACTION_BLUETOOTH_SETTINGS)
+        }, Settings.ACTION_BLUETOOTH_SETTINGS, waitFor = { runCatching { ad?.isEnabled != on }.getOrDefault(true) })
     }
 
     // ---- Sunet: sonerie -> vibrații -> silențios (silențios doar cu acces „Nu deranja”)

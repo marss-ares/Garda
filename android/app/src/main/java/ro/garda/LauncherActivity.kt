@@ -382,7 +382,7 @@ class LauncherActivity : Activity() {
         letterBubble = TextView(this).apply {
             textSize = 30f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF13885B.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Accent.GARDA) }
             elevation = 12 * d
             visibility = View.GONE
         }
@@ -587,15 +587,35 @@ class LauncherActivity : Activity() {
         // notificările aplicației, direct în listă
         val ns = if (fav && prefs.getBoolean("wNotifs", true)) Notifs.byPackage[a.component.packageName].orEmpty() else emptyList()
         if (ns.isNotEmpty()) {
-            nameRow.addView(TextView(this).apply {
-                text = ns.size.toString(); textSize = 11f; setTextColor(th.onAccent); gravity = Gravity.CENTER
-                background = GradientDrawable().apply { setColor(th.accent); cornerRadius = 10 * d }
-                setPadding(dp(6), 0, dp(6), 0)
-            }, LinearLayout.LayoutParams(-2, dp(18)).apply { marginStart = dp(10) })
+            // numărul: o bulină mică pe colțul iconiței
+            (row.getChildAt(0) as? ImageView)?.let { iv ->
+                row.removeView(iv)
+                val holder = FrameLayout(this)
+                holder.addView(iv, FrameLayout.LayoutParams(dp(isz), dp(isz), Gravity.CENTER))
+                holder.addView(TextView(this).apply {
+                    text = if (ns.size > 9) "9+" else ns.size.toString(); textSize = 10f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    background = GradientDrawable().apply { setColor(Accent.c(this@LauncherActivity)); cornerRadius = 9 * d; setStroke(dp(2), 0x66000000) }
+                    setPadding(dp(5), 0, dp(5), 0); minWidth = dp(18)
+                }, FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP or Gravity.END).apply { topMargin = -dp(4); rightMargin = -dp(4) })
+                holder.clipChildren = false
+                row.clipChildren = false
+                row.addView(holder, 0, LinearLayout.LayoutParams(dp(isz) + dp(4), dp(isz) + dp(4)).apply { marginEnd = dp(14) })
+            }
             val n = ns[0]
             texts.addView(nameRow)
-            texts.addView(tv(listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(": "), 13f, subOnWall).apply {
-                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            // previzualizare discretă: cine (îngroșat) · ce, pe un rând
+            val who = n.title.ifBlank { "" }
+            val sp = android.text.SpannableStringBuilder()
+            if (who.isNotBlank()) {
+                sp.append(who, android.text.style.StyleSpan(Typeface.BOLD), 0)
+                if (n.text.isNotBlank()) sp.append("  ")
+            }
+            sp.append(n.text)
+            texts.addView(TextView(this).apply {
+                text = sp; textSize = 13f; setTextColor(0xCCFFFFFF.toInt()); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+                setShadowLayer(4f, 0f, 1f, 0x66000000)
+                setPadding(0, dp(1), 0, 0)
                 setOnClickListener { runCatching { n.intent?.send() }.onFailure { launch(a) } }
             })
         } else texts.addView(nameRow)
@@ -750,7 +770,7 @@ class LauncherActivity : Activity() {
             text = "⇕  Apps start here"; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = GradientDrawable().apply { setColor(0xFF13885B.toInt()); cornerRadius = 22 * d }
+            background = GradientDrawable().apply { setColor(Accent.c(this)); cornerRadius = 22 * d }
         }
         ov.addView(line, FrameLayout.LayoutParams(-1, dp(3)))
         ov.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
@@ -764,7 +784,7 @@ class LauncherActivity : Activity() {
         fun b(label: String, primary: Boolean, f: () -> Unit) = btns.addView(TextView(this).apply {
             text = label; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply { setColor(if (primary) 0xFF13885B.toInt() else 0xE6232428.toInt()); cornerRadius = 22 * d }
+            background = GradientDrawable().apply { setColor(if (primary) Accent.c(this) else 0xE6232428.toInt()); cornerRadius = 22 * d }
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5); marginEnd = dp(5) })
         b("Reset", false) { prefs.edit().remove("favTop").apply(); root.removeView(ov); rebuild() }
@@ -1086,7 +1106,7 @@ class LauncherActivity : Activity() {
             showHint(b, listOf(
                 Triple("act_left", "Previous", R.drawable.lc_skip_back),
                 Triple("act_up", "Next", R.drawable.lc_skip_forward),
-                Triple("act_diag", if (isMuted()) "Unmute" else "Mute", R.drawable.lc_volume_x),
+                Triple("act_diag", "Open app", R.drawable.lc_external_link),
             ))
         }
         b.setOnTouchListener { v, e ->
@@ -1098,8 +1118,8 @@ class LauncherActivity : Activity() {
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val g = gestureOf(dx, dy)
-                    // tragi direct: schema apare imediat
-                    if (!hintShown && g != null && g != "act_tap") { v.removeCallbacks(hint); hint.run() }
+                    // tragi direct: schema apare imediat, de la prima mișcare
+                    if (!hintShown && kotlin.math.hypot(dx, dy) > dp(10)) { v.removeCallbacks(hint); hint.run() }
                     if (hintShown) highlightHint(g)
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
@@ -1114,8 +1134,7 @@ class LauncherActivity : Activity() {
                         }
                         g == "act_up" -> tc?.skipToNext()
                         g == "act_left" -> tc?.skipToPrevious()
-                        g == "act_diag" -> (getSystemService(AUDIO_SERVICE) as android.media.AudioManager)
-                            .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                        g == "act_diag" -> Notifs.mediaInfo()?.app?.let { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } }
                     }
                     if (g != null && g != "act_tap" || (g == "act_tap" && !wasHint)) v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     v.postDelayed({ refreshMediaButton() }, 300)
@@ -1279,7 +1298,7 @@ class LauncherActivity : Activity() {
     private fun highlightHint(g: String?) {
         for ((k, v) in hintBubbles) {
             val on = k == g
-            ((v as LinearLayout).getChildAt(0).background as GradientDrawable).setColor(if (on) 0xFF13885B.toInt() else 0xFF2A2B30.toInt())
+            ((v as LinearLayout).getChildAt(0).background as GradientDrawable).setColor(if (on) Accent.c(this) else 0xFF2A2B30.toInt())
             Tween.prop(v, "s", if (on) 1.15f else 1f, dur(120))
         }
     }
@@ -1572,15 +1591,21 @@ class LauncherActivity : Activity() {
     private fun placeBubble() {
         val lp = letterBubble.layoutParams as FrameLayout.LayoutParams
         val st = style ?: HomeStyle(this)
-        lp.leftMargin = dp(st.side) + dp(8)
-        lp.topMargin = if (!listMode() && panelTop > 0) (panelTop + headH - dp(64) - dp(6)).toInt().coerceAtLeast(insetTop + dp(8))
-            else insetTop + dp(16)
+        // centrul cercului = locul literei din capul listei (unde apare litera când iei degetul)
+        val hdr = letterHeader().apply { text = "W"; measure(0, 0) }
+        val lx = dp(st.side) + dp(8) + hdr.paint.measureText("W") / 2
+        val ly = dp(30) + (hdr.measuredHeight - dp(38)) / 2f
+        if (!listMode() && panelTop > 0) {
+            lp.leftMargin = (lx - dp(32)).toInt().coerceAtLeast(dp(4))
+            lp.topMargin = (panelTop + ly - dp(32)).toInt().coerceAtLeast(insetTop + dp(4))
+        } else { lp.leftMargin = dp(st.side) + dp(8); lp.topMargin = insetTop + dp(16) }
         letterBubble.layoutParams = lp
     }
 
     private fun showBubble(l: String) {
         val st = style ?: HomeStyle(this)
         if (!st.bubble) return
+        (letterBubble.background as? GradientDrawable)?.setColor(Accent.c(this))
         letterBubble.text = l
         placeBubble()
         if (letterBubble.visibility != View.VISIBLE) {
@@ -1593,7 +1618,8 @@ class LauncherActivity : Activity() {
     private fun hideBubble() {
         if (letterBubble.visibility != View.VISIBLE) return
         val ms = (style ?: HomeStyle(this)).dur(140)
-        Tween.prop(letterBubble, "s", 0.6f, ms); Tween.prop(letterBubble, "a", 0f, ms) { letterBubble.visibility = View.GONE }
+        // se strânge în litera din capul listei
+        Tween.prop(letterBubble, "s", 0.35f, ms); Tween.prop(letterBubble, "a", 0f, ms) { letterBubble.visibility = View.GONE }
     }
 
     private fun scrollToLetter(l: String) {

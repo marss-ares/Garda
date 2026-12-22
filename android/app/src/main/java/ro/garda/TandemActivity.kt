@@ -40,7 +40,7 @@ class TandemActivity : Activity() {
     private val cText get() = th.text
     private val cGreen = Color.parseColor("#34C759")
     // design Tandem: verdele Garda pentru „activ”, carduri închise
-    private val G = 0xFF13885B.toInt()
+    private val G get() = Accent.c(this)
     private val CARD = 0xFF1C1D21.toInt()
     private val TILE = 0xFF26272C.toInt()
     private val cAmber = Color.parseColor("#FFB020")
@@ -357,9 +357,7 @@ class TandemActivity : Activity() {
         Tile(r2, R.drawable.lc_monitor_down, "Receive", "clipboard ← PC") {
             Engine.control?.requestClipboard() ?: toast("Connect first")
         }
-        // ecranul PC-ului pe telefon
-        val r3 = row(root, 6)
-        Tile(r3, R.drawable.lc_monitor, "PC screen", "see and touch the PC") { startActivity(Intent(this, ScreenActivity::class.java)) }
+        // ecranul PC-ului pe telefon: ascuns până e gata (ScreenActivity rămâne în cod)
 
         // ---- întârziere
         sectionTitle(root, "SCREEN ROTATION (WHOLE PHONE)")

@@ -61,11 +61,6 @@ class SimpleWidget : AppWidgetProvider() {
                 Intent(ctx, ClipSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags))
             v.setOnClickPendingIntent(R.id.s_in, PendingIntent.getBroadcast(ctx, 116,
                 Intent(ctx, StatusWidget::class.java).setAction(StatusWidget.ACTION_CLIP_FROM_PC), flags))
-            v.setOnClickPendingIntent(R.id.s_screen, PendingIntent.getActivity(ctx, 119,
-                Intent(ctx, ScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags))
-            v.setOnClickPendingIntent(R.id.s_rot, PendingIntent.getBroadcast(ctx, 120,
-                Intent(ctx, StatusWidget::class.java).setAction(StatusWidget.ACTION_ROTATE), flags))
-            tile(R.id.s_rot, Rotation.canDraw(ctx) && Rotation.current(ctx) == 2)
             return v
         }
     }
