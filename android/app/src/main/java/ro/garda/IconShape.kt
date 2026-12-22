@@ -49,9 +49,9 @@ object IconShape {
     }
 
     /** Iconița în forma aleasă (sau neschimbată pentru „System”). */
-    fun apply(ctx: Context, d: Drawable?): Drawable? {
+    fun apply(ctx: Context, d: Drawable?, forced: String? = null): Drawable? {
         d ?: return null
-        val shape = current(ctx)
+        val shape = forced ?: current(ctx)
         if (shape == "system") return d
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

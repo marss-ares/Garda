@@ -533,7 +533,11 @@ class LauncherActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(16), 0)
                 background = glass(22)
-                setOnClickListener { v -> openWithMorph(v, R.drawable.lc_monitor) { startActivity(Intent(this@LauncherActivity, TandemActivity::class.java)) } }
+                setOnClickListener { v ->
+                    // animația o face sistemul (fluidă): pagina Tandem crește din cip
+                    val o = android.app.ActivityOptions.makeClipRevealAnimation(v, 0, 0, v.width, v.height)
+                    startActivity(Intent(this@LauncherActivity, TandemActivity::class.java), o.toBundle())
+                }
             }
             t.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_monitor)
@@ -975,7 +979,7 @@ class LauncherActivity : Activity() {
      */
     private fun mediaButton(): ImageView {
         val b = ImageView(this).apply {
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             background = glass(23)
             visibility = View.GONE
         }
@@ -990,7 +994,10 @@ class LauncherActivity : Activity() {
         b.setOnTouchListener { v, e ->
             val dx = e.rawX - x0; val dy = e.rawY - y0
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; Tween.prop(v, "s", 0.9f, dur(90)); v.postDelayed(hint, 380) }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    v.parent.requestDisallowInterceptTouchEvent(true) // gesturile ecranului nu fură tragerea
+                    x0 = e.rawX; y0 = e.rawY; Tween.prop(v, "s", 0.9f, dur(90)); v.postDelayed(hint, 380)
+                }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val g = gestureOf(dx, dy)
                     // tragi direct: schema apare imediat
@@ -1029,7 +1036,8 @@ class LauncherActivity : Activity() {
         if (m == null || !prefs.getBoolean("mediaButton", true)) { b.visibility = View.GONE; return }
         b.visibility = View.VISIBLE
         val icon = runCatching { packageManager.getApplicationIcon(m.app) }.getOrNull()
-        b.setImageDrawable(icon)
+        // iconița mereu rotundă (SoundCloud & co. au iconițe pătrate)
+        b.setImageDrawable(IconShape.apply(this, icon, "circle"))
         // pe pauză: gri și estompat
         b.colorFilter = if (m.playing) null else android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
         b.imageAlpha = if (m.playing) 255 else 140
@@ -1053,6 +1061,7 @@ class LauncherActivity : Activity() {
             val dx = e.rawX - x0; val dy = e.rawY - y0
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    v.parent.requestDisallowInterceptTouchEvent(true)
                     x0 = e.rawX; y0 = e.rawY; v.isPressed = true; Tween.prop(v, "s", 0.92f, dur(90))
                     // ții apăsat fără să miști: apare schema cu direcțiile
                     v.postDelayed(showHint, 380)
@@ -1347,17 +1356,21 @@ class LauncherActivity : Activity() {
     // ------------------------------------------------------------------ bara de litere + panou
 
     private val rowH get() = dp(maxOf((style ?: HomeStyle(this)).listIcon, 24) + 2 * (style ?: HomeStyle(this)).listSpacing)
-    private val headH get() = dp(40)
+    private val headH get() = dp(64)
+
+    /** Antetul unui grup de litere: identic în lista literei și în lista completă. */
+    private fun letterHeader() = TextView(this).apply {
+        textSize = 20f; setPadding(dp(8), dp(30), 0, dp(8))
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setShadowLayer(4f, 0f, 1f, 0x66000000)
+    }
 
     /** Doar aplicațiile literei, ca o listă simplă în stânga (stil Niagara). */
     private fun showPanel(letter: String, fingerY: Float) {
         panelApps = AppRepo.forList(this).filter { it.letter == letter }
         val st = style ?: HomeStyle(this)
         panel.removeAllViews()
-        panel.addView(TextView(this).apply {
-            text = letter; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setShadowLayer(4f, 0f, 1f, 0x66000000); setPadding(dp(4), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL
-        }, LinearLayout.LayoutParams(-1, headH))
+        panel.addView(letterHeader().apply { text = letter; setTextColor(0xCCFFFFFF.toInt()) }, LinearLayout.LayoutParams(-1, -2))
         val maxRows = ((root.height - insetTop - insetBot - dp(160)) / rowH).coerceIn(3, 10)
         // rândurile se refolosesc (schimbarea literei e instantanee, fără vederi noi)
         val isz = if (st.listIcon > 0) st.listIcon else 44
@@ -1525,7 +1538,9 @@ class LauncherActivity : Activity() {
             val searching = this@LauncherActivity::search.isInitialized && search.visibility == View.VISIBLE
             items = if (q.isBlank() && searching) {
                 // căutare deschisă, încă nimic scris: aplicațiile instalate cel mai recent
-                listOf<Any>("Recently installed") + AppRepo.recent(this@LauncherActivity, 12)
+                AppRepo.recent(this@LauncherActivity, 20).let { r ->
+                    if (r.isEmpty()) listOf<Any>("Nothing installed in the last 3 days") else listOf<Any>("Installed in the last 3 days") + r
+                }
             } else if (q.isBlank()) {
                 val out = mutableListOf<Any>()
                 var last = ""
@@ -1552,14 +1567,10 @@ class LauncherActivity : Activity() {
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
             val it = items[p]
             if (it is String) {
-                val v = (convert as? TextView) ?: TextView(this@LauncherActivity).apply {
-                    setPadding(dp(4), dp(18), 0, dp(6))
-                    setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-                }
+                val v = (convert as? TextView) ?: letterHeader()
                 v.text = it
-                val on = it == active
-                v.textSize = if (on) 22f else 14f
-                v.setTextColor(if (on) th.accent else 0x99FFFFFF.toInt())
+                // aceeași mărime mereu (doar culoarea arată litera activă), ca lista să nu sară
+                v.setTextColor(if (it == active) th.accent else 0xCCFFFFFF.toInt())
                 return v
             }
             val a = it as AppEntry

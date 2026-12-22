@@ -43,6 +43,8 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     private var fingerY = 0f
     /** Ce se desenează: urmează degetul lin (nu sare) și arcul crește/scade treptat. */
     private var shownY = 0f
+    private var fingerX = 0f
+    private var shownX = 0f
     private var amount = 0f
     private var lastFrame = 0L
     private var current: String? = null
@@ -95,6 +97,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         lastFrame = now
         val k = 1f - exp(-dt * 22f).toFloat()
         shownY += (fingerY - shownY) * k
+        shownX += ((if (touching) fingerX else width.toFloat()) - shownX) * k
         val wantTop = if (touching && colTop >= 0) colTop else idleTop()
         if (shownTop < 0) shownTop = wantTop
         shownTop += (wantTop - shownTop) * k
@@ -102,14 +105,16 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         val target = if (touching) 1f else 0f
         amount += (target - amount) * (1f - exp(-dt * 16f).toFloat())
         if (kotlin.math.abs(target - amount) < 0.01f) amount = target
-        val moving = kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target || shownTop != wantTop
+        // coloana urmează puțin degetul și pe orizontală (ca în Niagara)
+        val pullX = ((shownX - (width - 20 * d)) * 0.35f).coerceIn(-width * 0.3f, 0f) * amount
+        val moving = kotlin.math.abs((if (touching) fingerX else width.toFloat()) - shownX) > 0.5f || kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target || shownTop != wantTop
         if (moving) postInvalidateOnAnimation() else lastFrame = 0L
         if (amount == 0f && !idleVisible) return
         val st = step()
         val base = minOf(letterSizeDp * d, st * 0.85f)
         for ((i, l) in letters.withIndex()) {
             val cy = top() + st * (i + 0.5f)
-            var x = width - 14 * d
+            var x = width - 14 * d + pullX
             var size = base
             var col = color and 0x00FFFFFF or (0x70 shl 24)
             if (amount > 0f) {
@@ -145,16 +150,17 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - touchDp * d) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; colTop = -1f; if (amount == 0f) shownY = e.y }
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; colTop = -1f; if (amount == 0f) { shownY = e.y; shownX = e.x } }
                 moveColumn(e.y)
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) shownTop = colTop
                 anchorY = -1f
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touching = true
                 fingerY = e.y
+                fingerX = e.x
                 // cât timp degetul e pe jumătatea din dreapta (pe arc), alegem litera după înălțime;
                 // mai la stânga alege launcher-ul aplicația din listă
-                if (e.x > width * 0.5f) {
+                run {
                     val l = letters[indexAt(e.y)]
                     if (l != current) {
                         current = l

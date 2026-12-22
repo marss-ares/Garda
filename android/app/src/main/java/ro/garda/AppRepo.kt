@@ -50,13 +50,14 @@ object AppRepo {
 
     private val installTime = HashMap<String, Long>()
 
-    /** Aplicațiile instalate cel mai recent (cele venite cu telefonul rămân la urmă). */
-    fun recent(ctx: Context, n: Int): List<AppEntry> {
+    /** Aplicațiile instalate în ultimele [days] zile, cea mai nouă prima. */
+    fun recent(ctx: Context, n: Int, days: Int = 3): List<AppEntry> {
         val pm = ctx.packageManager
-        return visible(ctx).sortedByDescending { a ->
-            val pkg = a.component.packageName
-            installTime.getOrPut(pkg) { runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L) }
-        }.take(n)
+        val since = System.currentTimeMillis() - days * 86_400_000L
+        fun t(a: AppEntry) = installTime.getOrPut(a.component.packageName) {
+            runCatching { pm.getPackageInfo(a.component.packageName, 0).firstInstallTime }.getOrDefault(0L)
+        }
+        return visible(ctx).filter { t(it) >= since }.sortedByDescending { t(it) }.take(n)
     }
 
     /** Încarcă iconițele în fundal, ca lista și alfabetul să nu aștepte după ele. */
