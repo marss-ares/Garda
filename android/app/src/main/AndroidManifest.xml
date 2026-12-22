@@ -23,7 +23,9 @@
     <!-- launcher: lista aplicațiilor instalate și dezinstalarea din meniu -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- setări rapide: Bluetooth (stare + pornire), Nu deranja, luminozitate -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />

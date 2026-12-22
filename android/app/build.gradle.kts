@@ -12,7 +12,9 @@ android {
     defaultConfig {
         applicationId = "ro.garda"
         minSdk = 26
-        targetSdk = 35
+        // 28 intenționat: doar așa Android mai lasă o aplicație să oprească/pornească direct
+        // Wi-Fi-ul (≤28) și Bluetooth-ul (≤32) dintr-o atingere. Aplicația merge pe Android 8–15.
+        targetSdk = 28
         // Fiecare build din GitHub Actions primește un număr mai mare -> se instalează ca update
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build

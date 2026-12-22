@@ -6,7 +6,6 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -165,7 +164,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
         }
     }
 
-    // ---- Wi-Fi: Android (10+) nu lasă aplicațiile să-l comute; deschidem panoul de sistem, care apare JOS
+    // ---- Wi-Fi: comutat direct dintr-o atingere
     private fun wifiTile(): View {
         val wm = a.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val on = wm.isWifiEnabled
@@ -178,24 +177,30 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             else -> "Off"
         }
         return tile(if (on) R.drawable.lc_wifi else R.drawable.lc_wifi_off, "Wi-Fi", state, on, {
+            // direct (merge pentru că Garda țintește Android 9); dacă sistemul refuză, panoul de jos
             @Suppress("DEPRECATION")
-            if (Build.VERSION.SDK_INT < 29) { wm.isWifiEnabled = !on; later(600) }
-            else open(Settings.Panel.ACTION_WIFI)
+            val ok = runCatching { wm.setWifiEnabled(!on) }.getOrDefault(false)
+            if (ok) later(900) else open(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS)
         }, Settings.ACTION_WIFI_SETTINGS)
     }
 
-    // ---- Bluetooth: pornire cu un „Allow”; oprirea nu mai e permisă aplicațiilor din Android 13 -> setările BT
+    // ---- Bluetooth: pornit / oprit direct dintr-o atingere
     private fun bluetoothTile(): View {
         val ad = (a.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
         val on = runCatching { ad?.isEnabled == true }.getOrDefault(false)
         return tile(if (on) R.drawable.lc_bluetooth else R.drawable.lc_bluetooth_off, "Bluetooth", if (on) "On" else "Off", on, {
-            when {
-                ad == null -> {}
-                on -> {
-                    @Suppress("DEPRECATION", "MissingPermission")
-                    val ok = Build.VERSION.SDK_INT < 33 && runCatching { ad.disable() }.getOrDefault(false)
-                    if (ok) later(800) else open(Settings.ACTION_BLUETOOTH_SETTINGS)
+            if (ad != null) {
+                @Suppress("DEPRECATION", "MissingPermission")
+                val ok = runCatching { if (on) ad.disable() else ad.enable() }.getOrDefault(false)
+                if (ok) later(1200)
+                else if (on) open(Settings.ACTION_BLUETOOTH_SETTINGS)
+                else runCatching {
+                    @Suppress("MissingPermission")
+                    a.startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))
                 }
+            }
+        }, Settings.ACTION_BLUETOOTH_SETTINGS)
+    }
                 Build.VERSION.SDK_INT >= 31 && a.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ->
                     a.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 41)
                 else -> {
