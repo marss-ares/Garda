@@ -441,7 +441,13 @@ class LauncherSettingsActivity : Activity() {
             r.addView(text(label, 14f))
             ab.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
-        ab.addView(text("Swipe left to right on the home screen for quick settings.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        ab.addView(text("Hold the button without moving to see what each direction does.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
+        slider(ab, "Button size", "actionSize", 56, 40, 88, "dp")
+        ab.addView(text("Button icon", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        val icons = listOf("garda" to "Garda", "tap" to "Tap action", "lc_sparkles" to "Sparkles", "lc_search" to "Search", "lc_globe" to "Globe", "lc_zap" to "Zap")
+        val curIcon = lp.getString("actionIcon", "garda")
+        chips(ab, icons.take(3).map { it.second to (it.first == curIcon) }) { lp.edit().putString("actionIcon", icons[it].first).apply(); build() }
+        chips(ab, icons.drop(3).map { it.second to (it.first == curIcon) }) { lp.edit().putString("actionIcon", icons[it + 3].first).apply(); build() }
 
         // ecran stricat sus: folosești doar partea de jos
         val scr = section("Screen (broken top area)", R.drawable.lc_move_vertical)

@@ -250,7 +250,7 @@ class LauncherActivity : Activity() {
         bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         root.addView(home, FrameLayout.LayoutParams(-1, -1))
         // bara de jos stă pe toată lățimea: setările la stânga și butonul de acțiune la dreapta, la aceeași distanță de margine
-        root.addView(bottom, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
+        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         // panoul cu aplicațiile literei (apare lângă deget)
         panel = LinearLayout(this).apply {
@@ -516,7 +516,8 @@ class LauncherActivity : Activity() {
             bottom.addView(t, LinearLayout.LayoutParams(-2, dp(44)))
         }
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        bottom.addView(actionButton(), LinearLayout.LayoutParams(dp(56), dp(56)))
+        val asz = dp(st.actionSize)
+        bottom.addView(actionButton(), LinearLayout.LayoutParams(asz, asz))
     }
 
     private fun appRow(a: AppEntry, size: Float, icons: Boolean, fav: Boolean): View {
@@ -981,36 +982,133 @@ class LauncherActivity : Activity() {
 
     /** Atingere, glisare în sus sau la stânga: fiecare face ce alegi în setări. */
     private fun actionButton(): View {
-        val (_, icon) = Actions.describe(this, Actions.get(this, "act_tap"))
+        val st = style ?: HomeStyle(this)
         actionBtn = ImageView(this).apply {
-            setImageResource(icon)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), glass(28), null)
+            setActionIcon(this, st)
+            val pad = (st.actionSize * 0.28f * d).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), glass(st.actionSize / 2), null)
         }
         var x0 = 0f; var y0 = 0f
+        val showHint = Runnable { showActionHint() }
         actionBtn.setOnTouchListener { v, e ->
+            val dx = e.rawX - x0; val dy = e.rawY - y0
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; v.isPressed = true; Tween.prop(v, "s", 0.92f, dur(90)) }
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; v.isPressed = true; Tween.prop(v, "s", 0.92f, dur(90))
+                    // ții apăsat fără să miști: apare schema cu direcțiile
+                    v.postDelayed(showHint, 380)
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.hypot(dx, dy) > dp(12)) v.removeCallbacks(showHint)
+                    if (hintShown) highlightHint(gestureOf(dx, dy))
+                }
                 android.view.MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(showHint)
                     v.isPressed = false; Tween.prop(v, "s", 1f, dur(120))
-                    val dx = e.rawX - x0; val dy = e.rawY - y0
-                    val g = when {
-                        dy < -dp(40) && -dy > kotlin.math.abs(dx) -> "act_up"
-                        dx < -dp(40) && -dx > kotlin.math.abs(dy) -> "act_left"
-                        kotlin.math.abs(dx) < dp(16) && kotlin.math.abs(dy) < dp(16) -> "act_tap"
-                        else -> null
-                    }
-                    if (g != null) {
+                    val g = gestureOf(dx, dy)
+                    val wasHint = hintShown
+                    hideActionHint()
+                    // cu schema deschisă, ridicarea pe loc doar închide schema
+                    if (g != null && !(wasHint && g == "act_tap")) {
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                         animateAction(g, Actions.get(this, g))
                     }
                 }
-                android.view.MotionEvent.ACTION_CANCEL -> { v.isPressed = false; Tween.prop(v, "s", 1f, dur(120)) }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(showHint); hideActionHint()
+                    v.isPressed = false; Tween.prop(v, "s", 1f, dur(120))
+                }
             }
             true
         }
         return actionBtn
+    }
+
+    private fun setActionIcon(iv: ImageView, st: HomeStyle) {
+        when (st.actionIcon) {
+            "garda" -> { iv.setImageResource(R.drawable.ic_garda_mono); iv.imageTintList = null }
+            "tap" -> { iv.setImageResource(Actions.describe(this, Actions.get(this, "act_tap")).second); iv.imageTintList = ColorStateList.valueOf(Color.WHITE) }
+            else -> {
+                val id = resources.getIdentifier(st.actionIcon, "drawable", packageName)
+                iv.setImageResource(if (id != 0) id else R.drawable.ic_garda_mono)
+                iv.imageTintList = if (id != 0) ColorStateList.valueOf(Color.WHITE) else null
+            }
+        }
+    }
+
+    /** Direcția gestului pe buton: atingere, stânga, sus sau diagonală sus-stânga. */
+    private fun gestureOf(dx: Float, dy: Float): String? {
+        val ax = kotlin.math.abs(dx); val ay = kotlin.math.abs(dy)
+        val far = dp(40)
+        return when {
+            ax < dp(16) && ay < dp(16) -> "act_tap"
+            dx < -far && dy < -far && ax / ay in 0.45f..2.2f -> "act_diag"
+            dy < -far && ay > ax -> "act_up"
+            dx < -far && ax > ay -> "act_left"
+            else -> null
+        }
+    }
+
+    // ---- schema care arată ce face fiecare direcție (la apăsare lungă pe buton)
+
+    private var hintShown = false
+    private var hintView: FrameLayout? = null
+    private val hintBubbles = HashMap<String, View>()
+
+    private fun showActionHint() {
+        hintShown = true
+        actionBtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val loc = IntArray(2); val rl = IntArray(2)
+        actionBtn.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
+        val cx = loc[0] - rl[0] + actionBtn.width / 2f
+        val cy = loc[1] - rl[1] + actionBtn.height / 2f
+        val f = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); elevation = 26 * d }
+        hintBubbles.clear()
+        val dist = dp(140).toFloat()
+        val spots = listOf(
+            "act_left" to (cx - dist to cy),
+            "act_up" to (cx to cy - dist),
+            "act_diag" to (cx - dist * 0.72f to cy - dist * 0.72f),
+        )
+        for ((g, pos) in spots) {
+            val (label, icon) = Actions.describe(this, Actions.get(this, g))
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                addView(ImageView(context).apply {
+                    setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF2A2B30.toInt()); setStroke(dp(1), 0x33FFFFFF) }
+                }, LinearLayout.LayoutParams(dp(54), dp(54)))
+                addView(TextView(context).apply { text = label; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) },
+                    LinearLayout.LayoutParams(dp(96), -2))
+            }
+            f.addView(b, FrameLayout.LayoutParams(dp(96), -2).apply { leftMargin = (pos.first - dp(48)).toInt(); topMargin = (pos.second - dp(27)).toInt() })
+            hintBubbles[g] = b
+            b.scaleX = 0.5f; b.scaleY = 0.5f; b.alpha = 0f
+            Tween.prop(b, "s", 1f, dur(200), Tween.OVERSHOOT); Tween.prop(b, "a", 1f, dur(160))
+        }
+        f.addView(TextView(this).apply {
+            text = "Slide to an option and lift · lift here to close"; textSize = 12f; setTextColor(0xCCFFFFFF.toInt())
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = insetBot + dp(8) })
+        root.addView(f, FrameLayout.LayoutParams(-1, -1))
+        actionBtn.bringToFront()
+        hintView = f
+    }
+
+    private fun highlightHint(g: String?) {
+        for ((k, v) in hintBubbles) {
+            val on = k == g
+            ((v as LinearLayout).getChildAt(0).background as GradientDrawable).setColor(if (on) 0xFF13885B.toInt() else 0xFF2A2B30.toInt())
+            Tween.prop(v, "s", if (on) 1.15f else 1f, dur(120))
+        }
+    }
+
+    private fun hideActionHint() {
+        hintShown = false
+        hintView?.let { v -> Tween.prop(v, "a", 0f, dur(140)) { root.removeView(v) } }
+        hintView = null
     }
 
     /** Forma care pornește din buton: stânga / sus = bandă → pătrat rotunjit → tot ecranul; atingere = cerc. */
@@ -1032,7 +1130,7 @@ class LauncherActivity : Activity() {
         val full = android.graphics.RectF(0f, 0f, w, h)
         val bh = b.height() / 2
         val frames = when (gesture) {
-            "act_left" -> listOf(
+            "act_left", "act_diag" -> listOf(
                 MorphOverlay.Frame(android.graphics.RectF(b), bh),
                 MorphOverlay.Frame(android.graphics.RectF(m, b.top, b.right, b.bottom), bh),
                 MorphOverlay.Frame(square, r),

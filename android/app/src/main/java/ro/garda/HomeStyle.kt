@@ -28,6 +28,8 @@ class HomeStyle(ctx: Context) {
     val clockWeight = p.getInt("clockWeight", 0)    // 0 subțire, 1 normal, 2 gros
     val showBattery = p.getBoolean("showBattery", false)
     val showCalendar = p.getBoolean("showCalendar", false)
+    val actionSize = p.getInt("actionSize", 56)       // dp, butonul de acțiune
+    val actionIcon = p.getString("actionIcon", "garda")!! // garda | tap | o iconiță Lucide
 
     /** Durata unei animații după viteza aleasă (0 = instant). */
     fun dur(ms: Long): Long = if (animSpeed <= 0) 0L else ms * 100 / animSpeed

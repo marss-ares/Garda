@@ -31,8 +31,8 @@ object Actions {
     )
 
     /** Ce face fiecare gest, cu valorile implicite. */
-    val gestures = listOf("act_tap" to "Tap", "act_up" to "Swipe up", "act_left" to "Swipe left")
-    private val defaults = mapOf("act_tap" to "web", "act_up" to "assist", "act_left" to "camera")
+    val gestures = listOf("act_tap" to "Tap", "act_up" to "Swipe up", "act_left" to "Swipe left", "act_diag" to "Swipe diagonal (up-left)")
+    private val defaults = mapOf("act_tap" to "web", "act_up" to "assist", "act_left" to "camera", "act_diag" to "quick")
 
     fun get(ctx: Context, gesture: String): String =
         ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE).getString(gesture, defaults[gesture] ?: "none")!!

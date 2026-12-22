@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Garda în alb-negru-gri: plusul gri (Tandem), gardul alb (Garda) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF9A9DA3" android:pathData="M7.20,7.20H16.87V16.87H7.20ZM8.20,1.00H15.80V4.93H8.20ZM8.20,19.07H15.80V23.00H8.20ZM1.00,8.20H5.00V15.80H1.00ZM19.07,8.20H23.00V15.80H19.07Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.00,1.00H7.13V23.00H5.00ZM10.93,1.00H13.07V23.00H10.93ZM16.87,1.00H19.00V23.00H16.87ZM1.00,5.00H23.00V7.13H1.00ZM1.00,10.93H23.00V13.07H1.00ZM1.00,16.87H23.00V19.00H1.00Z" />
+</vector>
