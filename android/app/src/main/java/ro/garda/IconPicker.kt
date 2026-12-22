@@ -1,7 +1,6 @@
 package ro.garda
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Color
 import android.text.Editable
 import android.text.TextWatcher
@@ -19,19 +18,16 @@ import android.widget.Toast
 object IconPicker {
     fun pick(a: Activity, app: AppEntry, done: () -> Unit) {
         val packs = IconPacks.installed(a)
-        val names = arrayOf("Original icon") + packs.map { it.label } + arrayOf("Find icon packs on Play Store…")
-        AlertDialog.Builder(a)
-            .setTitle("Icon for ${app.label}")
-            .setItems(names) { _, i ->
-                when {
-                    i == 0 -> { AppRepo.setCustomIcon(a, app, null); done() }
-                    i <= packs.size -> grid(a, app, packs[i - 1], done)
-                    else -> runCatching {
-                        a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon pack&c=apps")))
-                    }
-                }
-            }
-            .show()
+        val sh = Sheet(a).title("Icon for ${app.label}")
+        sh.item(R.drawable.lc_rotate_ccw, "Original icon", selected = !AppRepo.hasCustomIcon(a, app)) { AppRepo.setCustomIcon(a, app, null); done() }
+        for (p in packs) {
+            val ic = runCatching { a.packageManager.getApplicationIcon(p.pkg) }.getOrNull()
+            sh.item(R.drawable.lc_image, p.label, "Choose from this pack", drawable = ic, chevron = true) { grid(a, app, p, done) }
+        }
+        sh.item(R.drawable.lc_search, "Find icon packs on Play Store", chevron = true) {
+            runCatching { a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon pack&c=apps"))) }
+        }
+        sh.show()
     }
 
     /** Grilă cu toate iconițele din pachet, cu căutare după nume. */
@@ -40,9 +36,9 @@ object IconPicker {
         if (all.isEmpty()) { Toast.makeText(a, "This pack lists no icons", Toast.LENGTH_SHORT).show(); return }
         val d = a.resources.displayMetrics.density
         var shown = all
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), 0) }
-        val search = EditText(a).apply { hint = "Search icons (${all.size})"; isSingleLine = true }
-        box.addView(search)
+        val sh = Sheet(a).title(pack.label, "${all.size} icons")
+        val search = sh.input("", "Search icons")
+        sh.keyboard = false
         val adapter = object : BaseAdapter() {
             override fun getCount() = shown.size
             override fun getItem(p: Int) = shown[p]
@@ -62,11 +58,10 @@ object IconPicker {
             gravity = Gravity.CENTER
             this.adapter = adapter
         }
-        box.addView(gv, LinearLayout.LayoutParams(-1, (420 * d).toInt()))
-        val dlg = AlertDialog.Builder(a).setTitle(pack.label).setView(box).setNegativeButton("Cancel", null).create()
+        sh.view(gv, LinearLayout.LayoutParams(-1, (a.resources.displayMetrics.heightPixels * 0.42f).toInt()))
         gv.setOnItemClickListener { _, _, p, _ ->
             AppRepo.setCustomIcon(a, app, pack.pkg + "|" + shown[p])
-            dlg.dismiss(); done()
+            sh.dismiss(done)
         }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, x: Int, y: Int, z: Int) {}
@@ -77,19 +72,13 @@ object IconPicker {
                 adapter.notifyDataSetChanged()
             }
         })
-        dlg.show()
+        sh.show()
     }
 
     fun rename(a: Activity, app: AppEntry, done: () -> Unit) {
-        val d = a.resources.displayMetrics.density
-        val input = EditText(a).apply { setText(app.label); setSelection(text.length); isSingleLine = true }
-        AlertDialog.Builder(a)
-            .setTitle("Rename")
-            .setMessage("Original name: ${app.originalLabel}")
-            .setView(LinearLayout(a).apply { setPadding((20 * d).toInt(), 0, (20 * d).toInt(), 0); addView(input, LinearLayout.LayoutParams(-1, -2)) })
-            .setPositiveButton("Save") { _, _ -> AppRepo.rename(a, app, input.text.toString()); done() }
-            .setNeutralButton("Reset") { _, _ -> AppRepo.rename(a, app, null); done() }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val sh = Sheet(a).title("Rename", "Original name: ${app.originalLabel}")
+        val input = sh.input(app.label, "Name")
+        sh.buttons("Reset" to { AppRepo.rename(a, app, null); done() }, "Save" to { AppRepo.rename(a, app, input.text.toString()); done() })
+        sh.show()
     }
 }

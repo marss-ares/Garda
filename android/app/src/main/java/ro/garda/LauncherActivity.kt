@@ -61,7 +61,8 @@ class LauncherActivity : Activity() {
     private lateinit var widgets: LinearLayout
     private lateinit var info: LinearLayout
     private lateinit var host: android.appwidget.AppWidgetHost
-    private val onNotifs: () -> Unit = { refreshLive() }
+    private val onNotifs: () -> Unit = { refreshLive(); refreshMediaButton() }
+    private var mediaBtn: ImageView? = null
     private lateinit var bottom: LinearLayout
     private lateinit var bar: AlphabetBar
     private lateinit var letterBubble: TextView
@@ -512,10 +513,15 @@ class LauncherActivity : Activity() {
                 setImageResource(R.drawable.lc_monitor)
                 imageTintList = ColorStateList.valueOf(if (connected) GREEN else subOnWall)
             }, LinearLayout.LayoutParams(dp(20), dp(20)))
-            t.addView(tv(if (connected) "Tandem · connected" else "Tandem", 14f, textOnWall).apply { setPadding(dp(8), 0, 0, 0) })
+            t.addView(tv(if (connected) "Tandem · " + Engine.pcLabel(this) else "Tandem", 14f, textOnWall).apply {
+                setPadding(dp(8), 0, 0, 0); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(170)
+            })
             bottom.addView(t, LinearLayout.LayoutParams(-2, dp(44)))
         }
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        mediaBtn = mediaButton()
+        bottom.addView(mediaBtn, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) })
+        refreshMediaButton()
         val asz = dp(st.actionSize)
         bottom.addView(actionButton(), LinearLayout.LayoutParams(asz, asz))
     }
@@ -637,94 +643,42 @@ class LauncherActivity : Activity() {
     /** Apăsare lungă pe ecranul principal: o foaie de jos cu opțiunile ecranului principal. */
     private fun homeMenu() {
         root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(24)) }
-        val dlg = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
-        col.addView(TextView(this).apply {
-            text = "Home screen"; textSize = 24f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(8), 0, 0, dp(16))
-        })
-        fun group(): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(0xFF232428.toInt()); cornerRadius = 22 * d }
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }.also { col.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }) }
-        fun row(g: LinearLayout, icon: Int, title: String, sub: String?, toggle: String? = null, def: Boolean = false, onClick: (() -> Unit)? = null) {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(16), dp(16), dp(16)); background = pressable(18)
-            }
-            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(0xDDFFFFFF.toInt()) },
-                LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(18) })
-            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            t.addView(TextView(this).apply { text = title; textSize = 17f; setTextColor(Color.WHITE) })
-            if (sub != null) t.addView(TextView(this).apply { text = sub; textSize = 13f; setTextColor(0x99FFFFFF.toInt()) })
-            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            if (toggle != null) {
-                var on = prefs.getBoolean(toggle, def)
-                val track = FrameLayout(this).apply { background = GradientDrawable().apply { setColor(if (on) 0xFF13885B.toInt() else 0xFF5A5E66.toInt()); cornerRadius = 15 * d } }
-                val knob = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }; translationX = if (on) 22 * d else 0f }
-                track.addView(knob, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(3) })
-                r.addView(track, LinearLayout.LayoutParams(dp(52), dp(30)))
-                r.setOnClickListener {
-                    on = !on
-                    prefs.edit().putBoolean(toggle, on).apply()
-                    (track.background as GradientDrawable).setColor(if (on) 0xFF13885B.toInt() else 0xFF5A5E66.toInt())
-                    Tween.prop(knob, "x", if (on) 22 * d else 0f, dur(150))
-                    onClick?.invoke()
-                    rebuild()
-                }
-            } else {
-                r.addView(ImageView(this).apply { setImageResource(R.drawable.lc_chevron_right); imageTintList = ColorStateList.valueOf(0x80FFFFFF.toInt()) },
-                    LinearLayout.LayoutParams(dp(20), dp(20)))
-                r.setOnClickListener { dlg.dismiss(); onClick?.invoke() }
-            }
-            g.addView(r)
-        }
-        val g1 = group()
-        row(g1, R.drawable.lc_clock, "Clock style", "Thin, normal, bold, small or hidden") { clockStyle() }
-        row(g1, R.drawable.lc_calendar, "Calendar", "Next event under the date", "showCalendar", false) {
-            if (prefs.getBoolean("showCalendar", false) && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
-        }
-        row(g1, R.drawable.lc_sun, "Weather", Weather.city(this).ifBlank { "Set your city in settings" }, "wWeather", true) { Weather.refresh(this, true) { refreshLive() } }
-        row(g1, R.drawable.lc_plus, "Add custom widget", null) { pickWidget() }
-        row(g1, R.drawable.lc_chevrons_up_down, "Move or remove widgets", null) { openSettings("Home screen widgets") }
-        row(g1, R.drawable.lc_play, "Show media player", "While playing music", "wMedia", true)
-        row(g1, R.drawable.lc_battery_medium, "Show battery percentage", null, "showBattery", false)
-        val g2 = group()
-        row(g2, R.drawable.lc_star, "Edit favorites", null) { openSettings("Favorites") }
-        row(g2, R.drawable.lc_settings, "Home screen settings", null) { openSettings("Home screen") }
-        row(g2, R.drawable.lc_sliders_horizontal, "All Garda settings", null) { openSettings(null) }
-
-        // foaie de jos: card rotunjit sus, ocupă partea de jos a ecranului, restul se atinge ca să închidă
-        val sheet = ScrollView(this).apply {
-            background = GradientDrawable().apply { setColor(0xFF161719.toInt()); cornerRadii = floatArrayOf(36 * d, 36 * d, 36 * d, 36 * d, 0f, 0f, 0f, 0f) }
-            addView(col)
-            isVerticalScrollBarEnabled = false
-        }
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(0x80000000.toInt())
-            setOnClickListener { dlg.dismiss() }
-            addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        }
-        dlg.setContentView(frame)
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-        dlg.show()
-        sheet.translationY = resources.displayMetrics.heightPixels.toFloat()
-        Tween.prop(sheet, "y", 0f, dur(280), Tween.DECEL)
+        fun tog(key: String, def: Boolean, after: (Boolean) -> Unit = {}): (Boolean) -> Unit = { on -> prefs.edit().putBoolean(key, on).apply(); after(on); rebuild() }
+        Sheet(this).title("Home screen")
+            .item(R.drawable.lc_clock, "Clock style", "Thin, normal, bold, small or hidden", chevron = true) { clockStyle() }
+            .toggle(R.drawable.lc_calendar, "Calendar", "Next event under the date", prefs.getBoolean("showCalendar", false), tog("showCalendar", false) { on ->
+                if (on && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
+            })
+            .toggle(R.drawable.lc_sun, "Weather", Weather.city(this).ifBlank { "Set your city in settings" }, prefs.getBoolean("wWeather", true),
+                tog("wWeather", true) { Weather.refresh(this, true) { refreshLive() } })
+            .item(R.drawable.lc_plus, "Add custom widget", chevron = true) { pickWidget() }
+            .item(R.drawable.lc_chevrons_up_down, "Move or remove widgets", chevron = true) { openSettings("Home screen widgets") }
+            .toggle(R.drawable.lc_play, "Show media player", "While playing music", prefs.getBoolean("wMedia", true), tog("wMedia", true))
+            .toggle(R.drawable.lc_battery_medium, "Show battery percentage", null, prefs.getBoolean("showBattery", false), tog("showBattery", false))
+            .toggle(R.drawable.lc_music, "Music button", "In the bottom bar: tap to pause, slide for next / previous / mute", prefs.getBoolean("mediaButton", true), tog("mediaButton", true))
+            .gap()
+            .item(R.drawable.lc_star, "Edit favorites", chevron = true) { openSettings("Favorites") }
+            .item(R.drawable.lc_settings, "Home screen settings", chevron = true) { openSettings("Home screen") }
+            .item(R.drawable.lc_sliders_horizontal, "All Garda settings", chevron = true) { openSettings(null) }
+            .show()
     }
 
     private fun clockStyle() {
-        val opts = arrayOf("Thin", "Normal", "Bold", "Small", "Hidden")
-        android.app.AlertDialog.Builder(this).setTitle("Clock style").setItems(opts) { _, i ->
-            val e = prefs.edit()
-            when (i) {
-                0, 1, 2 -> { e.putInt("clockWeight", i); if (prefs.getInt("clockSize", 64) < 40) e.putInt("clockSize", 64) }
-                3 -> e.putInt("clockSize", 36)
-                4 -> e.putInt("clockSize", 0)
+        val cur = when { prefs.getInt("clockSize", 64) == 0 -> 4; prefs.getInt("clockSize", 64) < 40 -> 3; else -> prefs.getInt("clockWeight", 0) }
+        val sh = Sheet(this).title("Clock style")
+        listOf("Thin", "Normal", "Bold", "Small", "Hidden").forEachIndexed { i, n ->
+            sh.item(R.drawable.lc_clock, n, selected = i == cur) {
+                val e = prefs.edit()
+                when (i) {
+                    0, 1, 2 -> { e.putInt("clockWeight", i); if (prefs.getInt("clockSize", 64) < 40) e.putInt("clockSize", 64) }
+                    3 -> e.putInt("clockSize", 36)
+                    4 -> e.putInt("clockSize", 0)
+                }
+                e.apply(); rebuild()
             }
-            e.apply(); rebuild()
-        }.show()
+        }
+        sh.show()
     }
 
     private fun openSettings(page: String?) {
@@ -822,13 +776,9 @@ class LauncherActivity : Activity() {
                 Triple(ai?.let { pm.getApplicationLabel(it).toString() } ?: pkg, ai?.let { pm.getApplicationIcon(it) }, list)
             }.sortedBy { it.first.lowercase() }
         if (groups.isEmpty()) return
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(16)) }
-        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
-            .setView(ScrollView(this).apply { addView(col) }).create()
-        col.addView(TextView(this).apply {
-            text = "Add widget"; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            setPadding(dp(4), dp(8), 0, dp(12))
-        })
+        val dlg = Sheet(this).title("Add widget")
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dlg.view(col)
         for ((label, icon, list) in groups) {
             // antet: iconița și numele aplicației
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), 0, dp(8)) }
@@ -841,7 +791,7 @@ class LauncherActivity : Activity() {
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                     background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
                         GradientDrawable().apply { setColor(0xFF25262B.toInt()); cornerRadius = 16 * d }, null)
-                    setOnClickListener { dlg.dismiss(); bindWidget(p) }
+                    setOnClickListener { dlg.dismiss { bindWidget(p) } }
                 }
                 // previzualizarea widget-ului (dacă aplicația are una), altfel iconița ei mare
                 val prev = runCatching { p.loadPreviewImage(this, resources.displayMetrics.densityDpi) }.getOrNull()
@@ -861,8 +811,6 @@ class LauncherActivity : Activity() {
             }
         }
         dlg.show()
-        dlg.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(0xFF16171A.toInt()); cornerRadius = 22 * d })
-        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), (resources.displayMetrics.heightPixels * 0.86f).toInt())
     }
 
     private var pendingWidget = -1
@@ -922,60 +870,125 @@ class LauncherActivity : Activity() {
     }
 
     /** Meniul de la apăsare lungă: un card cu iconițe, lângă aplicație. */
+    /** Apăsare lungă pe o aplicație: foaie de jos cu opțiunile ei. */
     private fun appMenu(anchor: View, a: AppEntry, inFavorites: Boolean) {
-        val fav = AppRepo.isFavorite(this, a)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(0xF51A1B1F.toInt()); cornerRadius = 18 * d; setStroke(dp(1), 0x1FFFFFFF) }
-            setPadding(dp(6), dp(10), dp(6), dp(6))
-            elevation = 18 * d
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(2), dp(12), dp(10)) }
-        // atingi iconița = altă iconiță din pachetele instalate; atingi numele = redenumire
-        val headIcon = ImageView(this).apply { setImageDrawable(a.icon); background = pressable(10); setPadding(dp(2), dp(2), dp(2), dp(2)) }
-        head.addView(headIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
-        val headName = TextView(this).apply {
-            text = a.label; textSize = 16f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            background = pressable(10); setPadding(dp(6), dp(6), dp(6), dp(6))
-            setCompoundDrawablesRelative(null, null, tinted(R.drawable.lc_pencil, 0x99FFFFFF.toInt()).apply { setBounds(0, 0, dp(14), dp(14)) }, null)
-            compoundDrawablePadding = dp(8)
-        }
-        head.addView(headName, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(head)
-        val pw = android.widget.PopupWindow(box, dp(272), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            elevation = 18 * d
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            animationStyle = android.R.style.Animation_Dialog
-        }
-        fun item(icon: Int, label: String, danger: Boolean = false, f: () -> Unit) {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12)); background = pressable(12)
-                setOnClickListener { pw.dismiss(); f(); rebuild() }
-            }
-            val col = if (danger) 0xFFFF7A7A.toInt() else 0xE6FFFFFF.toInt()
-            r.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(col) },
-                LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
-            r.addView(TextView(this).apply { text = label; textSize = 15f; setTextColor(col) })
-            box.addView(r)
-        }
-        item(if (fav) R.drawable.lc_star_off else R.drawable.lc_star, if (fav) "Remove from favorites" else "Add to favorites") { AppRepo.toggleFavorite(this, a) }
-        if (inFavorites) {
-            item(R.drawable.lc_arrow_up, "Move up") { AppRepo.moveFavorite(this, a, -1) }
-            item(R.drawable.lc_arrow_down, "Move down") { AppRepo.moveFavorite(this, a, +1) }
-        }
-        headIcon.setOnClickListener { pw.dismiss(); IconPicker.pick(this, a) { rebuild() } }
-        headName.setOnClickListener { pw.dismiss(); IconPicker.rename(this, a) { rebuild() } }
-        item(R.drawable.lc_image, "Change icon") { IconPicker.pick(this, a) { rebuild() } }
-        item(R.drawable.lc_pencil, "Rename") { IconPicker.rename(this, a) { rebuild() } }
-        item(R.drawable.lc_eye_off, "Hide from list") { AppRepo.setHidden(this, a, true) }
-        item(R.drawable.lc_info, "App info") { AppRepo.openInfo(this, a) }
-        item(R.drawable.lc_trash_2, "Uninstall", true) {
-            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
-        }
         anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        pw.showAsDropDown(anchor, dp(8), -anchor.height / 3)
+        val fav = AppRepo.isFavorite(this, a)
+        val sh = Sheet(this)
+        sh.onDismiss = { rebuild() }
+        // antet: iconița (altă iconiță) + numele (redenumire), info în dreapta
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(12)) }
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(14), dp(8))
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), GradientDrawable().apply { setColor(Sheet.ROW); cornerRadius = 16 * d }, null)
+        }
+        val icon = ImageView(this).apply { setImageDrawable(a.icon) }
+        pill.addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+        pill.addView(TextView(this).apply {
+            text = a.label; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(190)
+            setCompoundDrawablesRelative(null, null, tinted(R.drawable.lc_pencil, 0x99FFFFFF.toInt()).apply { setBounds(0, 0, dp(16), dp(16)) }, null)
+            compoundDrawablePadding = dp(10)
+            setOnClickListener { sh.dismiss { IconPicker.rename(this@LauncherActivity, a) { rebuild() } } }
+        })
+        icon.setOnClickListener { sh.dismiss { IconPicker.pick(this, a) { rebuild() } } }
+        head.addView(pill)
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.lc_info); imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Sheet.ROW) }, null)
+            setOnClickListener { sh.dismiss { AppRepo.openInfo(this@LauncherActivity, a) } }
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        sh.view(head)
+        sh.item(if (fav) R.drawable.lc_star_off else R.drawable.lc_star, if (fav) "Remove from favorites" else "Add to favorites") { AppRepo.toggleFavorite(this, a) }
+        if (inFavorites) {
+            sh.item(R.drawable.lc_arrow_up, "Move up", keep = false) { AppRepo.moveFavorite(this, a, -1) }
+            sh.item(R.drawable.lc_arrow_down, "Move down") { AppRepo.moveFavorite(this, a, +1) }
+        }
+        val system = runCatching { packageManager.getApplicationInfo(a.component.packageName, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
+        sh.item(R.drawable.lc_eye_off, "Hide from app list", if (system) "System app, can't be uninstalled" else null) { AppRepo.setHidden(this, a, true) }
+        sh.more {
+            item(R.drawable.lc_image, "Change icon") { IconPicker.pick(this@LauncherActivity, a) { rebuild() } }
+            item(R.drawable.lc_pencil, "Rename") { IconPicker.rename(this@LauncherActivity, a) { rebuild() } }
+            item(R.drawable.lc_info, "App info") { AppRepo.openInfo(this@LauncherActivity, a) }
+            if (!system) item(R.drawable.lc_trash_2, "Uninstall", danger = true) {
+                startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.component.packageName)))
+            }
+        }
+        sh.gap()
+        sh.item(R.drawable.lc_settings, "Garda settings", chevron = true) { openSettings(null) }
+        sh.show()
+    }
+
+    // ------------------------------------------------------------------ butonul de muzică (bara de jos)
+
+    /**
+     * Aplicația care cântă (Spotify, YouTube, SoundCloud…): atingere = pauză / redare; ții apăsat
+     * sau tragi = următorul (sus), anteriorul (stânga), fără sunet (diagonală). Gri când e pe pauză.
+     */
+    private fun mediaButton(): ImageView {
+        val b = ImageView(this).apply {
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            background = glass(23)
+            visibility = View.GONE
+        }
+        var x0 = 0f; var y0 = 0f
+        val hint = Runnable {
+            showHint(b, listOf(
+                Triple("act_left", "Previous", R.drawable.lc_skip_back),
+                Triple("act_up", "Next", R.drawable.lc_skip_forward),
+                Triple("act_diag", if (isMuted()) "Unmute" else "Mute", R.drawable.lc_volume_x),
+            ))
+        }
+        b.setOnTouchListener { v, e ->
+            val dx = e.rawX - x0; val dy = e.rawY - y0
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; Tween.prop(v, "s", 0.9f, dur(90)); v.postDelayed(hint, 380) }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val g = gestureOf(dx, dy)
+                    // tragi direct: schema apare imediat
+                    if (!hintShown && g != null && g != "act_tap") { v.removeCallbacks(hint); hint.run() }
+                    if (hintShown) highlightHint(g)
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(hint); Tween.prop(v, "s", 1f, dur(120))
+                    val g = if (e.actionMasked == android.view.MotionEvent.ACTION_UP) gestureOf(dx, dy) else null
+                    val wasHint = hintShown
+                    hideActionHint()
+                    val tc = Notifs.media?.transportControls
+                    when {
+                        g == "act_tap" && !wasHint -> {
+                            if (Notifs.mediaInfo()?.playing == true) tc?.pause() else tc?.play()
+                        }
+                        g == "act_up" -> tc?.skipToNext()
+                        g == "act_left" -> tc?.skipToPrevious()
+                        g == "act_diag" -> (getSystemService(AUDIO_SERVICE) as android.media.AudioManager)
+                            .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                    }
+                    if (g != null && g != "act_tap" || (g == "act_tap" && !wasHint)) v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    v.postDelayed({ refreshMediaButton() }, 300)
+                }
+            }
+            true
+        }
+        return b
+    }
+
+    private fun isMuted() = (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).isStreamMute(android.media.AudioManager.STREAM_MUSIC)
+
+    private fun refreshMediaButton() {
+        val b = mediaBtn ?: return
+        val m = Notifs.mediaInfo()
+        if (m == null || !prefs.getBoolean("mediaButton", true)) { b.visibility = View.GONE; return }
+        b.visibility = View.VISIBLE
+        val icon = runCatching { packageManager.getApplicationIcon(m.app) }.getOrNull()
+        b.setImageDrawable(icon)
+        // pe pauză: gri și estompat
+        b.colorFilter = if (m.playing) null else android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+        b.imageAlpha = if (m.playing) 255 else 140
+        (b.background as? GradientDrawable)?.setStroke(dp(2), if (m.playing) GREEN else 0x1FFFFFFF)
     }
 
     // ------------------------------------------------------------------ butonul de acțiune
@@ -1056,23 +1069,33 @@ class LauncherActivity : Activity() {
     private var hintView: FrameLayout? = null
     private val hintBubbles = HashMap<String, View>()
 
-    private fun showActionHint() {
+    private fun showActionHint() = showHint(actionBtn, listOf("act_left", "act_up", "act_diag").map { g ->
+        val (label, icon) = Actions.describe(this, Actions.get(this, g)); Triple(g, label, icon)
+    })
+
+    /** Schema cu opțiunile din jurul unui buton: stânga, sus, diagonală (cheile act_left/act_up/act_diag). */
+    private fun showHint(anchor: View, options: List<Triple<String, String, Int>>) {
         hintShown = true
-        actionBtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         val loc = IntArray(2); val rl = IntArray(2)
-        actionBtn.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
-        val cx = loc[0] - rl[0] + actionBtn.width / 2f
-        val cy = loc[1] - rl[1] + actionBtn.height / 2f
+        anchor.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
+        val cx = loc[0] - rl[0] + anchor.width / 2f
+        val cy = loc[1] - rl[1] + anchor.height / 2f
         val f = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); elevation = 26 * d }
         hintBubbles.clear()
         val dist = dp(140).toFloat()
-        val spots = listOf(
+        val posOf = mapOf(
             "act_left" to (cx - dist to cy),
             "act_up" to (cx to cy - dist),
             "act_diag" to (cx - dist * 0.72f to cy - dist * 0.72f),
         )
-        for ((g, pos) in spots) {
-            val (label, icon) = Actions.describe(this, Actions.get(this, g))
+        // copia butonului deasupra umbrei, ca să se vadă de unde pleci
+        val ghost = android.graphics.Bitmap.createBitmap(anchor.width.coerceAtLeast(1), anchor.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        anchor.draw(android.graphics.Canvas(ghost))
+        f.addView(ImageView(this).apply { setImageBitmap(ghost) },
+            FrameLayout.LayoutParams(anchor.width, anchor.height).apply { leftMargin = (cx - anchor.width / 2f).toInt(); topMargin = (cy - anchor.height / 2f).toInt() })
+        for ((g, label, icon) in options) {
+            val pos = posOf[g] ?: continue
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 addView(ImageView(context).apply {
@@ -1093,7 +1116,6 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER
         }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = insetBot + dp(8) })
         root.addView(f, FrameLayout.LayoutParams(-1, -1))
-        actionBtn.bringToFront()
         hintView = f
     }
 

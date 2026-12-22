@@ -215,23 +215,20 @@ class LauncherSettingsActivity : Activity() {
 
     /** Titlu, apoi data și ora. */
     private fun addCountdown() {
-        val input = android.widget.EditText(this).apply { hint = "What are you waiting for? (e.g. Holiday)"; isSingleLine = true }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Countdown")
-            .setView(android.widget.FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) })
-            .setPositiveButton("Pick date") { _, _ ->
-                val title = input.text.toString().trim().ifEmpty { "Event" }
-                val c = java.util.Calendar.getInstance()
-                android.app.DatePickerDialog(this, { _, y, m, day ->
-                    android.app.TimePickerDialog(this, { _, h, min ->
-                        c.set(y, m, day, h, min, 0)
-                        Countdowns.add(this, title, c.timeInMillis)
-                        build()
-                    }, 9, 0, true).show()
-                }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        val sh = Sheet(this).title("Countdown", "Then pick the date and time")
+        val input = sh.input("", "What are you waiting for? (e.g. Holiday)")
+        sh.buttons("Cancel" to {}, "Pick date" to {
+            val title = input.text.toString().trim().ifEmpty { "Event" }
+            val c = java.util.Calendar.getInstance()
+            android.app.DatePickerDialog(this, { _, y, m, day ->
+                android.app.TimePickerDialog(this, { _, h, min ->
+                    c.set(y, m, day, h, min, 0)
+                    Countdowns.add(this, title, c.timeInMillis)
+                    build()
+                }, 9, 0, true).show()
+            }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        })
+        sh.show()
     }
 
     /** Alege ce face un gest al butonului: o acțiune sau o aplicație. */
@@ -239,21 +236,18 @@ class LauncherSettingsActivity : Activity() {
 
     /** Alegi o acțiune (sau o aplicație) și o salvezi cu [save]. */
     private fun chooseActionFor(title: String, save: (String) -> Unit) {
-        val defs = Actions.all
-        val labels = (defs.map { it.label } + "Open an app…").toTypedArray()
-        android.app.AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(labels) { _, i ->
-                if (i < defs.size) { save(defs[i].id); build() }
-                else {
-                    val apps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.apps
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("Choose app")
-                        .setItems(apps.map { it.label }.toTypedArray()) { _, j -> save("app:" + apps[j].key); build() }
-                        .show()
-                }
-            }
-            .show()
+        val sh = Sheet(this).title(title)
+        for (a in Actions.all) {
+            val (label, icon) = Actions.describe(this, a.id)
+            sh.item(icon, label) { save(a.id); build() }
+        }
+        sh.item(R.drawable.lc_layout_grid, "Open an app…", chevron = true) {
+            val apps = AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.visible(this)
+            val s2 = Sheet(this).title("Choose app")
+            for (ap in apps) s2.item(0, ap.label, drawable = ap.icon) { save("app:" + ap.key); build() }
+            s2.show()
+        }
+        sh.show()
     }
 
     private var preview: FrameLayout? = null
@@ -476,13 +470,9 @@ class LauncherSettingsActivity : Activity() {
         }
         action(hid, "Hide apps…", R.drawable.lc_eye_off) {
             val vis = allApps.filter { it.key !in AppRepo.hidden(this) }
-            val chosen = BooleanArray(vis.size)
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Choose what to hide")
-                .setMultiChoiceItems(vis.map { it.label }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
-                .setPositiveButton("Hide") { _, _ -> vis.forEachIndexed { i, a -> if (chosen[i]) AppRepo.setHidden(this, a, true) }; build() }
-                .setNegativeButton("Cancel", null)
-                .show()
+            val sh = Sheet(this).title("Hide apps", "Tap the apps to hide")
+            for (ap in vis) sh.item(0, ap.label, drawable = ap.icon) { AppRepo.setHidden(this, ap, true); build() }
+            sh.show()
         }
 
         // gesturi desenate pe ecranul principal
@@ -526,18 +516,14 @@ class LauncherSettingsActivity : Activity() {
         val curPack = IconPacks.current(this)
         val curLabel = packs.firstOrNull { it.pkg == curPack }?.label ?: "App icons"
         action(look, "Icon pack: $curLabel", R.drawable.lc_layout_grid) {
-            val names = arrayOf("App icons (default)") + packs.map { it.label } + arrayOf("Find packs on Play Store…")
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Icon pack")
-                .setItems(names) { _, i ->
-                    when {
-                        i == 0 -> IconPacks.set(this, "")
-                        i <= packs.size -> IconPacks.set(this, packs[i - 1].pkg)
-                        else -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon pack&c=apps"))) }
-                    }
-                    build()
-                }
-                .show()
+            val sh = Sheet(this).title("Icon pack")
+            sh.item(R.drawable.lc_smartphone, "App icons (default)", selected = curPack.isEmpty()) { IconPacks.set(this, ""); build() }
+            for (p in packs) sh.item(0, p.label, drawable = runCatching { packageManager.getApplicationIcon(p.pkg) }.getOrNull(),
+                selected = p.pkg == curPack) { IconPacks.set(this, p.pkg); build() }
+            sh.item(R.drawable.lc_search, "Find packs on Play Store", chevron = true) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon pack&c=apps"))) }
+            }
+            sh.show()
         }
         look.addView(text("Icon shape", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val curShape = IconShape.current(this)

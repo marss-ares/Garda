@@ -112,6 +112,8 @@ object AppRepo {
         listeners.toList().forEach { it() }
     }
 
+    fun hasCustomIcon(ctx: Context, a: AppEntry) = prefs(ctx).contains("icon_" + a.key)
+
     private fun customIcon(ctx: Context, key: String): Drawable? {
         val v = prefs(ctx).getString("icon_$key", null) ?: return null
         val i = v.indexOf('|')

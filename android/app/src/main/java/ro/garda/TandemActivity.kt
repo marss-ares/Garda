@@ -2,7 +2,6 @@ package ro.garda
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -410,6 +409,8 @@ class TandemActivity : Activity() {
             .apply { setPadding(dp(4), dp(14), 0, 0) })
 
         setContentView(PullScrollView(this).apply {
+            // sub bara de stare, nu peste ceas
+            fitsSystemWindows = true
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17191C.toInt(), 0xFF0C0D0F.toInt()))
             addView(root, ViewGroup.LayoutParams(-1, -2))
         })
@@ -591,10 +592,9 @@ class TandemActivity : Activity() {
                         Toast.LENGTH_LONG
                     ).show()
                     found.size == 1 -> { ip.setText(found[0].first); toast("Found: ${found[0].second}") }
-                    else -> AlertDialog.Builder(this)
-                        .setTitle("Choose the PC")
-                        .setItems(found.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, i -> ip.setText(found[i].first) }
-                        .show()
+                    else -> Sheet(this).title("Choose the PC").apply {
+                        for ((addr, n) in found) item(R.drawable.lc_monitor, n, addr) { ip.setText(addr); save() }
+                    }.show()
                 }
                 save()
             }
@@ -616,12 +616,10 @@ class TandemActivity : Activity() {
     private fun showRecent() {
         val l = recent()
         if (l.isEmpty()) return toast("No PC yet. It appears here after the first connection.")
-        val labels = l.map { a -> prefs.getString("name_$a", null)?.let { "$it  ($a)" } ?: a }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Recent PCs")
-            .setItems(labels) { _, i -> ip.setText(l[i]) }
-            .setNegativeButton("Clear list") { _, _ -> prefs.edit().remove("recent").apply() }
-            .show()
+        val sh = Sheet(this).title("Recent PCs")
+        l.forEachIndexed { i, a -> sh.item(R.drawable.lc_monitor, prefs.getString("name_$a", null) ?: a, if (prefs.contains("name_$a")) a else null) { ip.setText(l[i]) } }
+        sh.gap().item(R.drawable.lc_trash_2, "Clear list", danger = true) { prefs.edit().remove("recent").apply() }
+        sh.show()
     }
 
     // ------------------------------------------------------------------ stare
@@ -642,14 +640,12 @@ class TandemActivity : Activity() {
                 "2. Top right tap ⋮ (three dots) › \"Allow restricted settings\" and confirm with PIN/fingerprint.\n" +
                 "3. Come back here, tap rotation again, then enable \"Display over other apps\"."
         else "Enable \"Display over other apps\" for Garda, then tap rotation again."
-        AlertDialog.Builder(this)
-            .setTitle("Rotation permission")
-            .setMessage(steps)
-            .setPositiveButton("App info") { _, _ ->
+        Sheet(this).title("Rotation permission")
+            .view(TextView(this).apply { text = steps; textSize = 14f; setTextColor(0xCCFFFFFF.toInt()); setPadding(dp(6), 0, dp(6), dp(14)) })
+            .item(R.drawable.lc_info, "App info", chevron = true) {
                 startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
-            .setNeutralButton("Permission") { _, _ -> startActivity(Rotation.permissionIntent(this)) }
-            .setNegativeButton("Close", null)
+            .item(R.drawable.lc_layout_grid, "Display over other apps", chevron = true) { startActivity(Rotation.permissionIntent(this)) }
             .show()
     }
 
