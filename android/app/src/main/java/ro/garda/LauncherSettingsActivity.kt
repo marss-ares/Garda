@@ -344,6 +344,7 @@ class LauncherSettingsActivity : Activity() {
         switch(home, "Alphabet follows your finger", "alphaFollow2", false, R.drawable.lc_move_vertical,
             { if (it) "Put your finger anywhere on the edge: the letters center there, small moves reach all of them" else "Letters stay in a fixed place" })
         slider(home, "Alphabet height", "alphaHeight2", 55, 25, 100, "%")
+        slider(home, "Alphabet touch area (from the right edge)", "alphaTouch", 34, 16, 120, "dp")
         slider(home, "Alphabet position (top → bottom)", "alphaPos2", 100, 0, 100, "%")
 
         val tandem = section("Tandem · link with the PC", R.drawable.lc_monitor)
@@ -442,7 +443,7 @@ class LauncherSettingsActivity : Activity() {
             ab.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
         ab.addView(text("Hold the button without moving to see what each direction does.", 12f, th.sub).apply { setPadding(0, dp(10), 0, 0) })
-        slider(ab, "Button size", "actionSize", 56, 40, 88, "dp")
+        slider(ab, "Button size (also the Tandem chip)", "actionSize2", 48, 40, 88, "dp")
         ab.addView(text("Button icon", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val icons = listOf("garda" to "Garda", "tap" to "Tap action", "lc_sparkles" to "Sparkles", "lc_search" to "Search", "lc_globe" to "Globe", "lc_zap" to "Zap")
         val curIcon = lp.getString("actionIcon", "garda")

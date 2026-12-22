@@ -57,6 +57,8 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     var bandCenter = 0.62f
     /** Literele se centrează unde atingi (mișcări mici ajung la toate literele). */
     var follow = true
+    /** Lățimea zonei de atingere de pe marginea din dreapta (dp). */
+    var touchDp = 34f
     private var anchorY = -1f
 
     private fun span() = inner() * bandHeight.coerceIn(0.2f, 1f)
@@ -101,7 +103,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
                 val dist = (cy - shownY) / spread
                 val w = exp(-(dist * dist)).toFloat() * amount
                 x -= w * depth
-                size = base + w * (if (arc) 7 else 16) * d
+                size = base + w * (if (arc) 7 else 8) * d
                 col = if (amount > 0.5f) color else col
             }
             paint.textSize = size
@@ -121,7 +123,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         val sx = e.rawX
         val sy = e.rawY
         // bara e lată (ca valul să aibă loc), dar atingerea pornește doar de pe marginea din dreapta
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - 34 * d) return false
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - touchDp * d) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 if (e.actionMasked == MotionEvent.ACTION_DOWN) { anchorY = e.y; if (amount == 0f) shownY = e.y }

@@ -182,7 +182,7 @@ class Sheet(private val a: Activity) {
     }
 
     fun show(): Sheet {
-        val scroll = ScrollView(a).apply {
+        val scroll = DragScroll(a).apply {
             isVerticalScrollBarEnabled = false
             addView(col)
             background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(32 * d, 32 * d, 32 * d, 32 * d, 0f, 0f, 0f, 0f) }
@@ -205,7 +205,7 @@ class Sheet(private val a: Activity) {
             addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
         scroll.setOnClickListener { } // atingerile pe foaie nu o închid
-        dragToClose(scroll)
+        scroll.onDragEnd = { if (scroll.translationY > dp(90)) dismiss() else Tween.prop(scroll, "y", 0f, HomeStyle(a).dur(150)) }
         dlg.setContentView(frame, ViewGroup.LayoutParams(-1, -1))
         dlg.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -224,27 +224,6 @@ class Sheet(private val a: Activity) {
         return this
     }
 
-    /** Tragi foaia în jos (când e derulată sus) și se închide. */
-    private fun dragToClose(sv: ScrollView) {
-        var y0 = 0f; var dragging = false
-        sv.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; dragging = false }
-                MotionEvent.ACTION_MOVE -> {
-                    val dy = e.rawY - y0
-                    if (!dragging && sv.scrollY == 0 && dy > dp(12)) dragging = true
-                    if (dragging) { v.translationY = dy.coerceAtLeast(0f); return@setOnTouchListener true }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
-                    dragging = false
-                    if (v.translationY > dp(90)) dismiss() else Tween.prop(v, "y", 0f, HomeStyle(a).dur(150))
-                    return@setOnTouchListener true
-                }
-            }
-            false
-        }
-    }
-
     fun dismiss(then: (() -> Unit)? = null) {
         if (closing) return
         closing = true
@@ -253,5 +232,35 @@ class Sheet(private val a: Activity) {
             runCatching { dlg.dismiss() }
             then?.invoke()
         }
+    }
+}
+
+/**
+ * Derularea foii: tragi în jos când e derulată sus de tot = foaia coboară după deget (și se închide).
+ * Începutul atingerii e ținut minte aici, chiar dacă l-a primit un rând (de aceea derularea nu mai închide foaia din greșeală).
+ */
+class DragScroll(ctx: android.content.Context) : ScrollView(ctx) {
+    private var y0 = 0f
+    private var dragging = false
+    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop * 2
+    var onDragEnd: (() -> Unit)? = null
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { y0 = e.rawY; dragging = false }
+            MotionEvent.ACTION_MOVE -> if (scrollY == 0 && e.rawY - y0 > slop) { dragging = true; y0 = e.rawY; return true }
+        }
+        return super.onInterceptTouchEvent(e)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { y0 = e.rawY; dragging = false }
+        if (!dragging && e.actionMasked == MotionEvent.ACTION_MOVE && scrollY == 0 && e.rawY - y0 > slop) { dragging = true; y0 = e.rawY }
+        if (!dragging) return super.onTouchEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> translationY = (e.rawY - y0).coerceAtLeast(0f)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { dragging = false; onDragEnd?.invoke() }
+        }
+        return true
     }
 }

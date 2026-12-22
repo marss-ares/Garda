@@ -134,6 +134,16 @@ class LauncherActivity : Activity() {
         Notifs.startMedia(this)
         rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem, widget-uri)
         if (this::quick.isInitialized && quick.visibility == View.VISIBLE) buildQuick() // ex. după panoul Wi-Fi
+        else if (this::quick.isInitialized) {
+            // întors dintr-o aplicație: nicio animație rămasă la jumătate (ecran estompat / umbră)
+            scrim.visibility = View.GONE; scrim.alpha = 0f
+            quick.visibility = View.GONE
+            if (panel.visibility != View.VISIBLE) {
+                bar.visibility = View.VISIBLE
+                home.alpha = 1f; Tween.prop(home, "a", 1f, 0)
+                if (android.os.Build.VERSION.SDK_INT >= 31) home.setRenderEffect(null)
+            }
+        }
         Weather.refresh(this) { refreshLive() }
         if (this::morph.isInitialized) root.post { playReturn() }
         askDefaultOnce()
@@ -494,6 +504,7 @@ class LauncherActivity : Activity() {
         bar.bandHeight = st.alphaHeight / 100f
         bar.bandCenter = st.alphaPos / 100f
         bar.follow = st.alphaFollow
+        bar.touchDp = st.alphaTouch.toFloat()
         val size = st.textSize.toFloat()
         val icons = st.iconSize > 0
         val favs = AppRepo.favorites(this)
@@ -524,7 +535,9 @@ class LauncherActivity : Activity() {
             t.addView(tv(if (connected) "Tandem · " + Engine.pcLabel(this) else "Tandem", 14f, textOnWall).apply {
                 setPadding(dp(8), 0, 0, 0); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(170)
             })
-            bottom.addView(t, LinearLayout.LayoutParams(-2, dp(44)))
+            // aceeași înălțime ca butonul de acțiune
+            t.background = glass(st.actionSize / 2)
+            bottom.addView(t, LinearLayout.LayoutParams(-2, dp(st.actionSize)))
         }
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         mediaBtn = mediaButton()
@@ -784,6 +797,7 @@ class LauncherActivity : Activity() {
                 Triple(ai?.let { pm.getApplicationLabel(it).toString() } ?: pkg, ai?.let { pm.getApplicationIcon(it) }, list)
             }.sortedBy { it.first.lowercase() }
         if (groups.isEmpty()) return
+        val previews = ArrayList<Pair<ImageView, android.appwidget.AppWidgetProviderInfo>>()
         val dlg = Sheet(this).title("Add widget")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         dlg.view(col)
@@ -801,15 +815,15 @@ class LauncherActivity : Activity() {
                         GradientDrawable().apply { setColor(0xFF25262B.toInt()); cornerRadius = 16 * d }, null)
                     setOnClickListener { dlg.dismiss { bindWidget(p) } }
                 }
-                // previzualizarea widget-ului (dacă aplicația are una), altfel iconița ei mare
-                val prev = runCatching { p.loadPreviewImage(this, resources.displayMetrics.densityDpi) }.getOrNull()
-                card.addView(ImageView(this).apply {
-                    setImageDrawable(prev ?: icon)
+                // previzualizarea se încarcă în fundal (foaia apare imediat); până atunci iconița aplicației
+                val img = ImageView(this).apply {
+                    setImageDrawable(icon)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    adjustViewBounds = true
                     background = GradientDrawable().apply { setColor(0xFF1A1B1F.toInt()); cornerRadius = 10 * d }
                     setPadding(dp(8), dp(8), dp(8), dp(8))
-                }, LinearLayout.LayoutParams(-1, if (prev != null) dp(140) else dp(72)))
+                }
+                card.addView(img, LinearLayout.LayoutParams(-1, dp(120)))
+                previews += img to p
                 val cells = if (android.os.Build.VERSION.SDK_INT >= 31 && p.targetCellWidth > 0) "${p.targetCellWidth}×${p.targetCellHeight}"
                     else "${maxOf(1, (p.minWidth / resources.displayMetrics.density + 30).toInt() / 70)}×${maxOf(1, (p.minHeight / resources.displayMetrics.density + 30).toInt() / 70)}"
                 card.addView(TextView(this).apply {
@@ -819,6 +833,13 @@ class LauncherActivity : Activity() {
             }
         }
         dlg.show()
+        val dpi = resources.displayMetrics.densityDpi
+        Thread {
+            for ((iv, p) in previews) {
+                val prev = runCatching { p.loadPreviewImage(this, dpi) }.getOrNull() ?: continue
+                iv.post { iv.setImageDrawable(prev) }
+            }
+        }.start()
     }
 
     private var pendingWidget = -1
@@ -1087,8 +1108,9 @@ class LauncherActivity : Activity() {
         anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         val loc = IntArray(2); val rl = IntArray(2)
         anchor.getLocationOnScreen(loc); root.getLocationOnScreen(rl)
-        val cx = loc[0] - rl[0] + anchor.width / 2f
-        val cy = loc[1] - rl[1] + anchor.height / 2f
+        // poziția pe ecran include micșorarea de la apăsare: centrul real e la jumătatea mărimii micșorate
+        val cx = loc[0] - rl[0] + anchor.width * anchor.scaleX / 2f
+        val cy = loc[1] - rl[1] + anchor.height * anchor.scaleY / 2f
         val f = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); elevation = 26 * d }
         hintBubbles.clear()
         val dist = dp(140).toFloat()
@@ -1100,7 +1122,7 @@ class LauncherActivity : Activity() {
         // copia butonului deasupra umbrei, ca să se vadă de unde pleci
         val ghost = android.graphics.Bitmap.createBitmap(anchor.width.coerceAtLeast(1), anchor.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
         anchor.draw(android.graphics.Canvas(ghost))
-        f.addView(ImageView(this).apply { setImageBitmap(ghost) },
+        f.addView(ImageView(this).apply { setImageBitmap(ghost); scaleX = anchor.scaleX; scaleY = anchor.scaleY },
             FrameLayout.LayoutParams(anchor.width, anchor.height).apply { leftMargin = (cx - anchor.width / 2f).toInt(); topMargin = (cy - anchor.height / 2f).toInt() })
         for ((g, label, icon) in options) {
             val pos = posOf[g] ?: continue
@@ -1324,7 +1346,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun hover(x: Float, y: Float) {
-        if (panel.visibility != View.VISIBLE) return
+        // ridicarea degetului nu mai deschide aplicații: alegi din lista completă care se deschide
+        return
         val loc = IntArray(2); panel.getLocationOnScreen(loc)
         val inside = x < root.width * 0.5f
         val idx = if (inside) ((y - loc[1] - headH) / rowH).toInt() else -1
@@ -1345,7 +1368,6 @@ class LauncherActivity : Activity() {
         hovered = -1
         for (i in 1 until panel.childCount) panel.getChildAt(i).background = pressable(16)
         when {
-            pick != null -> { closePanel(); launch(pick) }
             letter == null || x < 0 -> closePanel()
             // ridici degetul pe literă: lista completă, deschisă la litera aceea
             else -> { closePanel(); openDrawer(letter, false) }
@@ -1364,7 +1386,7 @@ class LauncherActivity : Activity() {
 
     private fun showBubble(l: String) {
         val st = style ?: HomeStyle(this)
-        if (!st.bubble) return
+        if (!st.bubble || drawer.visibility == View.VISIBLE || listMode()) return
         letterBubble.text = l
         (letterBubble.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop + dp(16)
         if (letterBubble.visibility != View.VISIBLE) {

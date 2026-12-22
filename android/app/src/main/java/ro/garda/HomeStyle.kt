@@ -26,11 +26,12 @@ class HomeStyle(ctx: Context) {
     val bubble = p.getBoolean("letterBubble", true) // cercul mare cu litera, sus în stânga
     val alphaHeight = p.getInt("alphaHeight2", 55)   // % din înălțime ocupat de alfabet
     val alphaPos = p.getInt("alphaPos2", 100)        // % poziția (0 sus, 100 jos, ca în Niagara)
+    val alphaTouch = p.getInt("alphaTouch", 34)       // dp, cât de lată e zona de atingere a alfabetului
     val alphaFollow = p.getBoolean("alphaFollow2", false) // alfabetul se centrează unde pui degetul
     val clockWeight = p.getInt("clockWeight", 0)    // 0 subțire, 1 normal, 2 gros
     val showBattery = p.getBoolean("showBattery", false)
     val showCalendar = p.getBoolean("showCalendar", false)
-    val actionSize = p.getInt("actionSize", 56)       // dp, butonul de acțiune
+    val actionSize = p.getInt("actionSize2", 48)       // dp, butonul de acțiune
     val actionIcon = p.getString("actionIcon", "garda")!! // garda | tap | o iconiță Lucide
 
     /** Durata unei animații după viteza aleasă (0 = instant). */
