@@ -1,0 +1,290 @@
+package ro.garda
+
+import android.app.Activity
+import android.app.NotificationManager
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Setările rapide Garda, așezate jos (unde ajunge degetul și unde ecranul merge):
+ * dale mari în 2 coloane (atingere = comută, apăsare lungă = setările de sistem),
+ * glisoare pentru luminozitate și volum, iar dedesubt butoanele de setări.
+ */
+class QuickPanel(private val a: Activity, private val box: LinearLayout, private val close: () -> Unit) {
+    private val d = a.resources.displayMetrics.density
+    private fun dp(v: Int) = (v * d).toInt()
+    private val ON = 0xFFE8EAED.toInt()
+    private val OFF = 0x1FFFFFFF
+    private val G = 0xFF13885B.toInt()
+    private val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    private fun later(ms: Long = 350) { box.postDelayed({ if (box.visibility == View.VISIBLE) build() }, ms) }
+
+    fun build() {
+        box.removeAllViews()
+        box.gravity = Gravity.BOTTOM
+
+        // antet: ora mare, data și bateria
+        val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(dp(4), 0, dp(4), dp(14)) }
+        val ht = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        ht.addView(TextView(a).apply {
+            text = SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date()); textSize = 40f; setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL); includeFontPadding = false
+        })
+        ht.addView(TextView(a).apply {
+            text = SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(Date()); textSize = 13f; setTextColor(0x99FFFFFF.toInt())
+        })
+        head.addView(ht, LinearLayout.LayoutParams(0, -2, 1f))
+        battery()?.let { (lvl, chg) ->
+            head.addView(TextView(a).apply {
+                text = "$lvl%" + if (chg) " ⚡" else ""; textSize = 15f; setTextColor(Color.WHITE)
+                setCompoundDrawablesRelative(a.getDrawable(R.drawable.lc_battery_medium)!!.mutate().apply { setTint(Color.WHITE); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
+                compoundDrawablePadding = dp(6)
+            })
+        }
+        box.addView(head)
+
+        // dalele
+        val tiles = mutableListOf<View>()
+        tiles += wifiTile()
+        tiles += bluetoothTile()
+        tiles += tile(R.drawable.lc_flashlight, "Flashlight", if (Torch.on) "On" else "Off", Torch.on,
+            { Torch.toggle(a); later(150) }, null)
+        tiles += soundTile()
+        tiles += dndTile()
+        tiles += tile(R.drawable.lc_rotate_cw, "Flip screen", if (Rotation.current(a) == 2) "Upside down" else "Normal", Rotation.current(a) == 2,
+            { Rotation.toggleFlip(a); later(300) }, null)
+        val loc = (a.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager).let {
+            if (Build.VERSION.SDK_INT >= 28) it.isLocationEnabled else true
+        }
+        tiles += tile(if (loc) R.drawable.lc_map_pin else R.drawable.lc_map_pin_off, "Location", if (loc) "On" else "Off", loc,
+            { open(Settings.ACTION_LOCATION_SOURCE_SETTINGS) }, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        if (a.getSharedPreferences("launcher", Context.MODE_PRIVATE).getBoolean("tandem", false)) {
+            val on = Engine.current != null
+            tiles += tile(R.drawable.lc_monitor, "Tandem", if (on) Engine.pcLabel(a) else "Not connected", on,
+                { close(); a.startActivity(Intent(a, TandemActivity::class.java)) }, null)
+        } else {
+            tiles += tile(R.drawable.lc_plane, "Airplane", if (Settings.Global.getInt(a.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) "On" else "Off",
+                Settings.Global.getInt(a.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
+                { open(Settings.ACTION_AIRPLANE_MODE_SETTINGS) }, Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+        }
+        for (i in tiles.indices step 2) {
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(tiles[i], LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginEnd = dp(5) })
+            if (i + 1 < tiles.size) row.addView(tiles[i + 1], LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(5) })
+            else row.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+
+        // glisoare
+        box.addView(brightnessSlider(), LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4); bottomMargin = dp(10) })
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        box.addView(Slider(a, R.drawable.lc_volume_2, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max) { v, _ ->
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0)
+        }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(14) })
+
+        // jos: butoanele de setări (cele mai la îndemână)
+        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun btn(icon: Int, label: String, f: () -> Unit) {
+            bar.addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply { setColor(OFF); cornerRadius = 24 * d }, null)
+                addView(ImageView(a).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE) }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                addView(TextView(a).apply { text = label; textSize = 13f; setTextColor(Color.WHITE); setPadding(dp(8), 0, 0, 0) })
+                setOnClickListener { f() }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        }
+        btn(R.drawable.lc_settings, "Phone") { open(Settings.ACTION_SETTINGS) }
+        btn(R.drawable.lc_sliders_horizontal, "Garda") { close(); a.startActivity(Intent(a, LauncherSettingsActivity::class.java)) }
+        btn(R.drawable.lc_sun_medium, "Display") { open(Settings.ACTION_DISPLAY_SETTINGS) }
+        box.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        box.addView(TextView(a).apply {
+            text = "Hold a tile for its settings · swipe left to close"; textSize = 11f; setTextColor(0x66FFFFFF); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+    }
+
+    private fun open(action: String) { runCatching { a.startActivity(Intent(action)) } }
+
+    private fun battery(): Pair<Int, Boolean>? {
+        val bi = a.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val lvl = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val sc = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (lvl < 0) return null
+        return lvl * 100 / sc to (bi.getIntExtra(BatteryManager.EXTRA_STATUS, 0) == BatteryManager.BATTERY_STATUS_CHARGING)
+    }
+
+    /** O dală: iconiță în cerc, nume și stare; aprinsă = deschisă la culoare. */
+    private fun tile(icon: Int, label: String, state: String, on: Boolean, tap: () -> Unit, settings: String?): View {
+        val fg = if (on) 0xFF15161A.toInt() else Color.WHITE
+        return LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(10), 0)
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), GradientDrawable().apply { setColor(if (on) ON else OFF); cornerRadius = 22 * d }, null)
+            addView(ImageView(a).apply {
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(fg)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) 0x22000000 else 0x1AFFFFFF) }
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+            t.addView(TextView(a).apply { text = label; textSize = 14f; setTextColor(fg); isSingleLine = true; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
+            t.addView(TextView(a).apply {
+                text = state; textSize = 12f; setTextColor(if (on) 0x99000000.toInt() else 0x99FFFFFF.toInt()); isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); tap() }
+            if (settings != null) setOnLongClickListener { open(settings); true }
+        }
+    }
+
+    // ---- Wi-Fi: Android (10+) nu lasă aplicațiile să-l comute; deschidem panoul de sistem, care apare JOS
+    private fun wifiTile(): View {
+        val wm = a.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val on = wm.isWifiEnabled
+        val cm = a.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val state = when {
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Connected"
+            on -> "On · not connected"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Off · mobile data"
+            else -> "Off"
+        }
+        return tile(if (on) R.drawable.lc_wifi else R.drawable.lc_wifi_off, "Wi-Fi", state, on, {
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT < 29) { wm.isWifiEnabled = !on; later(600) }
+            else open(Settings.Panel.ACTION_WIFI)
+        }, Settings.ACTION_WIFI_SETTINGS)
+    }
+
+    // ---- Bluetooth: pornire cu un „Allow”; oprirea nu mai e permisă aplicațiilor din Android 13 -> setările BT
+    private fun bluetoothTile(): View {
+        val ad = (a.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        val on = runCatching { ad?.isEnabled == true }.getOrDefault(false)
+        return tile(if (on) R.drawable.lc_bluetooth else R.drawable.lc_bluetooth_off, "Bluetooth", if (on) "On" else "Off", on, {
+            when {
+                ad == null -> {}
+                on -> {
+                    @Suppress("DEPRECATION", "MissingPermission")
+                    val ok = Build.VERSION.SDK_INT < 33 && runCatching { ad.disable() }.getOrDefault(false)
+                    if (ok) later(800) else open(Settings.ACTION_BLUETOOTH_SETTINGS)
+                }
+                Build.VERSION.SDK_INT >= 31 && a.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ->
+                    a.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 41)
+                else -> {
+                    @Suppress("DEPRECATION", "MissingPermission")
+                    runCatching { a.startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    later(1500)
+                }
+            }
+        }, Settings.ACTION_BLUETOOTH_SETTINGS)
+    }
+
+    // ---- Sunet: sonerie -> vibrații -> silențios (silențios doar cu acces „Nu deranja”)
+    private fun soundTile(): View {
+        val m = audio.ringerMode
+        val (icon, state) = when (m) {
+            AudioManager.RINGER_MODE_NORMAL -> R.drawable.lc_bell to "Ring"
+            AudioManager.RINGER_MODE_VIBRATE -> R.drawable.lc_vibrate to "Vibrate"
+            else -> R.drawable.lc_bell_off to "Silent"
+        }
+        return tile(icon, "Sound", state, m == AudioManager.RINGER_MODE_NORMAL, {
+            val next = when (m) {
+                AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                AudioManager.RINGER_MODE_VIBRATE -> if (nm.isNotificationPolicyAccessGranted) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
+                else -> AudioManager.RINGER_MODE_NORMAL
+            }
+            runCatching { audio.ringerMode = next }
+            later(200)
+        }, Settings.ACTION_SOUND_SETTINGS)
+    }
+
+    // ---- Nu deranja: direct, după ce dai o dată accesul
+    private fun dndTile(): View {
+        val on = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
+        return tile(if (on) R.drawable.lc_moon else R.drawable.lc_bell_off, "Do not disturb", if (on) "On" else "Off", on, {
+            if (nm.isNotificationPolicyAccessGranted) {
+                nm.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                later(250)
+            } else open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+        }, "android.settings.ZEN_MODE_SETTINGS")
+    }
+
+    // ---- Luminozitate: cere o dată „Modify system settings”
+    private fun brightnessSlider(): View {
+        val cr = a.contentResolver
+        val cur = runCatching { Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128) / 255f
+        return Slider(a, R.drawable.lc_sun_medium, cur) { v, done ->
+            if (!Settings.System.canWrite(a)) {
+                if (done) runCatching {
+                    a.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + a.packageName)))
+                }
+                return@Slider
+            }
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            // curbă: jumătatea de jos a glisorului = luminozități mici (ochiul vede logaritmic)
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (v * v * 254 + 1).toInt())
+        }.also { s -> s.valueToPos = { kotlin.math.sqrt(it) } ; s.value = kotlin.math.sqrt(cur.coerceIn(0f, 1f)) }
+    }
+}
+
+/** Glisor gros, rotunjit, cu iconiță (umplerea arată valoarea). */
+class Slider(ctx: Context, private val icon: Int, initial: Float, private val change: (Float, Boolean) -> Unit) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    var value = initial.coerceIn(0f, 1f)
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    var valueToPos: (Float) -> Float = { it }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FFFFFFF }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8EAED.toInt() }
+    private val ic = context.getDrawable(icon)!!.mutate()
+    private val r = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val h = height.toFloat(); val w = width.toFloat(); val rad = h / 2
+        r.set(0f, 0f, w, h); c.drawRoundRect(r, rad, rad, track)
+        val fw = (h + (w - h) * value)
+        r.set(0f, 0f, fw, h); c.drawRoundRect(r, rad, rad, fill)
+        val s = (22 * d).toInt(); val x = (h / 2 - s / 2).toInt(); val y = (h / 2 - s / 2).toInt()
+        ic.setTint(if (fw > h * 0.9f) 0xFF15161A.toInt() else Color.WHITE)
+        ic.setBounds(x, y, x + s, y + s); ic.draw(c)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> parent.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {}
+            else -> return true
+        }
+        val h = height.toFloat()
+        value = ((e.x - h / 2) / (width - h)).coerceIn(0f, 1f)
+        change(value, e.actionMasked == MotionEvent.ACTION_UP)
+        return true
+    }
+}

@@ -133,6 +133,7 @@ class LauncherActivity : Activity() {
         updateClock()
         Notifs.startMedia(this)
         rebuild() // setările se pot fi schimbat (favorite, mărime text, Tandem, widget-uri)
+        if (this::quick.isInitialized && quick.visibility == View.VISIBLE) buildQuick() // ex. după panoul Wi-Fi
         Weather.refresh(this) { refreshLive() }
         if (this::morph.isInitialized) root.post { playReturn() }
         askDefaultOnce()
@@ -445,7 +446,7 @@ class LauncherActivity : Activity() {
         date.textSize = st.dateSize.toFloat()
         bottom.requestLayout()
         quick.setPadding(dp(20), insetTop + off + dp(20), dp(20), insetBot + dp(20))
-        quick.gravity = if (off > 0) Gravity.BOTTOM else Gravity.TOP
+        quick.gravity = Gravity.BOTTOM
         drawer.setPadding(dp(16), insetTop + off + dp(12), dp(40), insetBot)
         bar.setPadding(0, insetTop + off, 0, 0)
     }
@@ -1232,59 +1233,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildQuick() {
-        quick.removeAllViews()
-        quick.addView(TextView(this).apply {
-            text = "Quick settings"; textSize = 24f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        })
-        quick.addView(TextView(this).apply {
-            text = SimpleDateFormat("EEEE, d MMMM · HH:mm", Locale.ENGLISH).format(Date()).replaceFirstChar { it.uppercase() }
-            textSize = 13f; setTextColor(0x99FFFFFF.toInt()); setPadding(0, dp(2), 0, dp(18))
-        })
-        Torch.watch(this) { if (quick.visibility == View.VISIBLE) buildQuick() }
-        val tandemOn = prefs.getBoolean("tandem", false)
-        val tiles = mutableListOf(
-            Triple(R.drawable.lc_wifi, "Internet", false) to { Actions.openWifi(this); Unit },
-            Triple(R.drawable.lc_bluetooth, "Bluetooth", false) to { Actions.openBluetooth(this); Unit },
-            Triple(R.drawable.lc_flashlight, "Flashlight", Torch.on) to { Torch.toggle(this); quick.postDelayed({ buildQuick() }, 150); Unit },
-            Triple(R.drawable.lc_volume_2, "Volume", false) to { Actions.openVolume(this); Unit },
-            Triple(R.drawable.lc_rotate_cw, "Flip screen", Rotation.current(this) == 2) to { Rotation.toggleFlip(this); quick.postDelayed({ buildQuick() }, 300); Unit },
-            Triple(R.drawable.lc_bell_off, "Do not disturb", false) to { Actions.openDnd(this); Unit },
-            Triple(R.drawable.lc_sun_medium, "Display", false) to { Actions.openDisplay(this); Unit },
-            Triple(R.drawable.lc_settings, "Phone settings", false) to { Actions.openSettings(this); Unit },
-            Triple(R.drawable.lc_sliders_horizontal, "Garda settings", false) to { startActivity(Intent(this, LauncherSettingsActivity::class.java)); Unit },
-        )
-        if (tandemOn) {
-            val connected = Engine.current != null
-            tiles.add(5, Triple(R.drawable.lc_monitor, if (connected) "Tandem · on" else "Tandem", connected) to {
-                startActivity(Intent(this, TandemActivity::class.java)); Unit
-            })
-        }
-        var row: LinearLayout? = null
-        tiles.forEachIndexed { i, (t, f) ->
-            if (i % 3 == 0) row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }.also {
-                quick.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            }
-            val (icon, label, on) = t
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(6), dp(16), dp(6), dp(14))
-                background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
-                    GradientDrawable().apply { setColor(if (on) 0xFFE8EAED.toInt() else 0x1AFFFFFF); cornerRadius = 20 * d }, null)
-                setOnClickListener { f() }
-            }
-            val col = if (on) 0xFF15161A.toInt() else Color.WHITE
-            tile.addView(ImageView(this).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(col) }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            tile.addView(TextView(this).apply {
-                text = label; textSize = 12f; setTextColor(col); gravity = Gravity.CENTER; isSingleLine = true
-                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(8), 0, 0)
-            })
-            row!!.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        }
-        val rest = (3 - tiles.size % 3) % 3
-        repeat(rest) { row?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }) }
-        quick.addView(TextView(this).apply {
-            text = "Swipe left or tap outside to close."; textSize = 12f; setTextColor(0x66FFFFFF); setPadding(dp(4), dp(10), 0, 0)
-        })
+        QuickPanel(this, quick) { closeQuick() }.build()
     }
 
     // ------------------------------------------------------------------ bara de litere + panou
