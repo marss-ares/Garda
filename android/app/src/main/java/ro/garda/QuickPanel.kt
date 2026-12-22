@@ -229,7 +229,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     // ---- Nu deranja: direct, după ce dai o dată accesul
     private fun dndTile(): View {
         val on = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
-        return tile(if (on) R.drawable.lc_moon else R.drawable.lc_bell_off, "Do not disturb", if (on) "On" else "Off", on, {
+        return tile(if (on) R.drawable.lc_moon else R.drawable.lc_bell_off, "No disturb", if (on) "On" else "Off", on, {
             if (nm.isNotificationPolicyAccessGranted) {
                 nm.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
                 later(250)
