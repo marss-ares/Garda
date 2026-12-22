@@ -51,6 +51,8 @@ object Notifs {
             val n = sbn.notification
             if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) continue
             if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) continue // muzică, descărcări etc.
+            // notificările playerelor (și pe pauză): muzica are butonul și cardul ei
+            if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT) continue
             val ex = n.extras
             val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
             val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()

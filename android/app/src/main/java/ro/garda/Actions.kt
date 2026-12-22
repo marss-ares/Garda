@@ -27,6 +27,8 @@ object Actions {
         Def("flash", "Flashlight", R.drawable.lc_flashlight),
         Def("rotate", "Flip screen", R.drawable.lc_rotate_cw),
         Def("tandem", "Tandem (PC)", R.drawable.lc_monitor),
+        Def("lockpc", "Lock the PC", R.drawable.lc_lock),
+        Def("folder", "Quick folder", R.drawable.lc_folder),
         Def("none", "Nothing", R.drawable.lc_x),
     )
 
@@ -66,6 +68,12 @@ object Actions {
         fun start(i: Intent): Boolean = runCatching { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         when {
             action.startsWith("app:") -> AppRepo.find(action.removePrefix("app:"))?.let { AppRepo.launch(a, it) }
+            action == "lockpc" -> {
+                val c = Engine.control
+                if (c == null) Toast.makeText(a, "Connect Tandem first", Toast.LENGTH_SHORT).show()
+                else { c.lockPc(); Toast.makeText(a, "PC locked", Toast.LENGTH_SHORT).show() }
+            }
+            action == "folder" -> launcher("folder")
             action == "web" -> {
                 val g = a.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
                 if (g == null || !start(g)) start(Intent(Intent.ACTION_WEB_SEARCH))

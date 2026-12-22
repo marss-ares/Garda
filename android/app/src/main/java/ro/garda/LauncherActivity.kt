@@ -1150,7 +1150,7 @@ class LauncherActivity : Activity() {
     private fun refreshMediaButton() {
         val b = mediaBtn ?: return
         val m = Notifs.mediaInfo()
-        if (m == null || !prefs.getBoolean("mediaButton", true)) { b.visibility = View.GONE; return }
+        if (m == null || !prefs.getBoolean("mediaButton", true)) { b.visibility = View.GONE; stopPulse(b); return }
         b.visibility = View.VISIBLE
         val icon = runCatching { packageManager.getApplicationIcon(m.app) }.getOrNull()
         // iconița mereu rotundă (SoundCloud & co. au iconițe pătrate)
@@ -1158,8 +1158,26 @@ class LauncherActivity : Activity() {
         // pe pauză: gri și estompat
         b.colorFilter = if (m.playing) null else android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
         b.imageAlpha = if (m.playing) 255 else 140
-        (b.background as? GradientDrawable)?.setStroke(dp(2), if (m.playing) GREEN else 0x1FFFFFFF)
+        (b.background as? GradientDrawable)?.setStroke(dp(2), if (m.playing) Accent.c(this) else 0x1FFFFFFF)
+        if (m.playing) startPulse(b) else stopPulse(b)
     }
+
+    // marginea butonului de muzică „respiră” cât cântă muzica
+    private var pulse: Tween? = null
+    private fun startPulse(b: ImageView) {
+        if (pulse != null) return
+        val bg = b.background as? GradientDrawable ?: return
+        val base = Accent.c(this)
+        fun beat(up: Boolean) {
+            pulse = Tween(650, Tween.EASE, { t ->
+                val k = if (up) t else 1 - t
+                bg.setStroke(dp(2) + (k * dp(2)).toInt(), android.graphics.Color.argb((140 + 115 * k).toInt(), android.graphics.Color.red(base), android.graphics.Color.green(base), android.graphics.Color.blue(base)))
+                b.scaleX = 1f + 0.05f * k; b.scaleY = b.scaleX
+            }, { if (pulse != null && b.isAttachedToWindow) beat(!up) else pulse = null }).start()
+        }
+        beat(true)
+    }
+    private fun stopPulse(b: ImageView) { pulse?.cancel(); pulse = null; b.scaleX = 1f; b.scaleY = 1f }
 
     // ------------------------------------------------------------------ butonul de acțiune
 
@@ -1400,7 +1418,33 @@ class LauncherActivity : Activity() {
             "search" -> openDrawer(null, true)
             "apps" -> openDrawer(null, false)
             "quick" -> openQuick()
+            "folder" -> quickFolder()
         }
+    }
+
+    /** Dosarul rapid: aplicațiile alese în setări, într-o grilă care urcă de jos. */
+    private fun quickFolder() {
+        val keys = prefs.getString("folderApps", "")!!.split('|').filter { it.isNotBlank() }
+        val apps = keys.mapNotNull { AppRepo.find(it) }
+        val sh = Sheet(this).title(prefs.getString("folderName", "Quick folder")!!,
+            if (apps.isEmpty()) "Choose its apps in Settings › Gestures" else null)
+        val grid = android.widget.GridLayout(this).apply { columnCount = 4 }
+        val cell = (resources.displayMetrics.widthPixels - dp(32)) / 4
+        for (a in apps) {
+            grid.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(10), 0, dp(10))
+                background = pressable(18)
+                addView(ImageView(context).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(dp(52), dp(52)))
+                addView(TextView(context).apply {
+                    text = a.label; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(4), dp(6), dp(4), 0)
+                }, LinearLayout.LayoutParams(-1, -2))
+                setOnClickListener { sh.dismiss { launch(a) } }
+            }, android.widget.GridLayout.LayoutParams().apply { width = cell })
+        }
+        if (apps.isEmpty()) sh.item(R.drawable.lc_settings, "Choose apps", chevron = true) { openSettings("Gestures (draw on the home screen)") }
+        else sh.view(grid)
+        sh.show()
     }
 
     // ------------------------------------------------------------------ setări rapide

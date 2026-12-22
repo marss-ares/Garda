@@ -489,6 +489,23 @@ impl App {
         let Some(engine) = &self.engine else { return };
         let s = engine.shared.clone();
 
+        // găsește-mi telefonul
+        if let Some(ctl) = engine.control.clone() {
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Nu-ți găsești telefonul?").strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if primary(ui, "Sună telefonul") {
+                            let n = ctl.ring_phones();
+                            s.log(if n == 0 { "Niciun telefon conectat la tastatură/clipboard: deschide Tandem pe telefon".to_string() }
+                                  else { "Telefonul sună (și pe silențios). Oprește-l din ecranul lui.".to_string() });
+                        }
+                    });
+                });
+            });
+            ui.add_space(4.0);
+        }
+
         if !install::is_installed() {
             egui::Frame::new()
                 .fill(t().accent_bg)

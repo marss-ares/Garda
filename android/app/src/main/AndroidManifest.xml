@@ -22,6 +22,8 @@
 
     <!-- launcher: lista aplicațiilor instalate și dezinstalarea din meniu -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- setări rapide: Bluetooth (stare + pornire), Nu deranja, luminozitate -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
@@ -77,6 +79,13 @@
             android:label="Garda settings" />
 
         <!-- Tandem: legătura cu PC-ul (sunet, microfon, tastatură, clipboard, rotire) -->
+        <activity
+            android:name=".FindPhoneActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
         <activity
             android:name=".ScreenActivity"
             android:exported="false"

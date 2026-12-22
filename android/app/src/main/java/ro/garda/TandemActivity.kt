@@ -358,6 +358,11 @@ class TandemActivity : Activity() {
             Engine.control?.requestClipboard() ?: toast("Connect first")
         }
         // ecranul PC-ului pe telefon: ascuns până e gata (ScreenActivity rămâne în cod)
+        val r3 = row(root, 6)
+        Tile(r3, R.drawable.lc_lock, "Lock PC", "lock the PC screen") {
+            val c = Engine.control
+            if (c == null) toast("Connect first") else { c.lockPc(); toast("PC locked") }
+        }
 
         // ---- întârziere
         sectionTitle(root, "SCREEN ROTATION (WHOLE PHONE)")

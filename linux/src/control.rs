@@ -21,6 +21,10 @@ pub const C_CLIP_SET: u8 = 0x20;
 pub const C_CLIP_GET: u8 = 0x21;
 /// imagine: [lungime mime u8][mime][octeții fișierului]
 pub const C_CLIP_IMAGE: u8 = 0x22;
+/// telefon -> PC: blochează ecranul
+pub const C_LOCK_PC: u8 = 0x30;
+/// PC -> telefon: „găsește-mi telefonul” (sună tare)
+pub const C_RING: u8 = 0x31;
 
 const MAX_FRAME: usize = 48 * 1024 * 1024;
 
@@ -143,9 +147,19 @@ impl Control {
                         self.clip.set_image(mime, data);
                     }
                 }
+                C_LOCK_PC => {
+                    log("\u{E0B2} Telefonul a cerut blocarea PC-ului".to_string());
+                    lock_pc();
+                }
                 _ => {}
             }
         }
+    }
+
+    /// Fă telefoanele conectate să sune („găsește-mi telefonul”). Întoarce câte au primit cererea.
+    pub fn ring_phones(&self) -> usize {
+        let conns = self.conns.lock().unwrap().clone();
+        conns.iter().filter(|c| c.send(C_RING, &[]).is_ok()).count()
     }
 
     /// Trimite clipboard-ul PC-ului la toate telefoanele conectate.
@@ -199,4 +213,24 @@ fn read_full(s: &mut TcpStream, buf: &mut [u8], running: &AtomicBool) -> std::io
         }
     }
     Ok(true)
+}
+
+/// Blochează ecranul PC-ului (ca Super+L / Win+L).
+#[cfg(not(windows))]
+fn lock_pc() {
+    use std::process::Command;
+    // întâi sesiunea curentă prin systemd, apoi variantele desktop-urilor
+    let tries: &[&[&str]] = &[
+        &["loginctl", "lock-session"],
+        &["dbus-send", "--session", "--dest=org.freedesktop.ScreenSaver", "--type=method_call", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.Lock"],
+        &["xdg-screensaver", "lock"],
+    ];
+    for t in tries {
+        if Command::new(t[0]).args(&t[1..]).status().is_ok_and(|s| s.success()) { return; }
+    }
+}
+
+#[cfg(windows)]
+fn lock_pc() {
+    unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation() };
 }

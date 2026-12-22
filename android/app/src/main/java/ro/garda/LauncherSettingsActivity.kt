@@ -555,6 +555,21 @@ class LauncherSettingsActivity : Activity() {
             gs.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
 
+        // dosarul rapid (acțiunea „Quick folder”, pe un gest desenat sau pe butonul de acțiune)
+        gs.addView(text("Quick folder: put the action “Quick folder” on a shape (e.g. square), then choose its apps here.", 13f, th.sub).apply { setPadding(0, dp(14), 0, 0) })
+        action(gs, "Quick folder apps (${lp.getString("folderApps", "")!!.split('|').count { it.isNotBlank() }})", R.drawable.lc_folder) {
+            val chosen = lp.getString("folderApps", "")!!.split('|').filter { it.isNotBlank() }.toMutableList()
+            val sh = Sheet(this).title("Quick folder", "Tap to add or remove")
+            for (ap in AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.visible(this)) {
+                sh.toggle(0, ap.label, null, ap.key in chosen, ap.icon) { on ->
+                    if (on) chosen += ap.key else chosen -= ap.key
+                    lp.edit().putString("folderApps", chosen.joinToString("|")).apply()
+                }
+            }
+            sh.onDismiss = { build() }
+            sh.show()
+        }
+
         val favs = section("Favorites", R.drawable.lc_history)
         favs.addView(text("Add an app by long-pressing it in the list (alphabet bar or search).", 13f, th.sub))
         for (a in AppRepo.apply { if (apps.isEmpty()) load(this@LauncherSettingsActivity) }.favorites(this)) {

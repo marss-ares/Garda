@@ -22,7 +22,7 @@ libpulse-simple-binding = "2.29.0"
 cpal = "0.15"
 # scap 0.0.8 merge cu 1.4.0; versiunile mai noi au schimbat API-ul
 windows-capture = "=1.4.0"
-windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.59", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_Shutdown"] }
 
 [package.metadata.generate-rpm]
 summary = "Sunet, microfon, tastatura si clipboard intre PC-ul Linux si telefonul Android"

@@ -107,7 +107,7 @@ class Sheet(private val a: Activity) {
     }
 
     /** Rând cu comutator (foaia rămâne deschisă). */
-    fun toggle(icon: Int, label: String, sub: String?, on: Boolean, set: (Boolean) -> Unit): Sheet {
+    fun toggle(icon: Int, label: String, sub: String?, on: Boolean, drawable: Drawable? = null, set: (Boolean) -> Unit): Sheet {
         var state = on
         val track = FrameLayout(a)
         val knob = View(a).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) } }
@@ -121,7 +121,7 @@ class Sheet(private val a: Activity) {
             Tween.prop(knob, "x", if (state) 22 * d else 0f, HomeStyle(a).dur(150))
             set(state)
         }
-        r.addView(iconView(icon, null, null), LinearLayout.LayoutParams(dp(38), dp(38)))
+        r.addView(iconView(icon, drawable, null), LinearLayout.LayoutParams(dp(38), dp(38)))
         texts(r, label, sub, Color.WHITE)
         r.addView(track, LinearLayout.LayoutParams(dp(52), dp(30)))
         addRow(r)

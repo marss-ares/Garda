@@ -27,6 +27,8 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
         const val C_CLIP_SET = 0x20
         const val C_CLIP_GET = 0x21
         const val C_CLIP_IMAGE = 0x22
+        const val C_LOCK_PC = 0x30   // telefon -> PC: blochează ecranul PC-ului
+        const val C_RING = 0x31      // PC -> telefon: „găsește-mi telefonul”
 
         // coduri speciale (trebuie să fie identice cu linux/src/input.rs)
         const val K_BACKSPACE = 1
@@ -89,6 +91,7 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
     fun key(code: Int, mods: Int = 0) = queue.offer(frame(C_KEY, byteArrayOf(mods.toByte(), code.toByte())))
     fun combo(mods: Int, ch: Char) = queue.offer(frame(C_KEY, byteArrayOf(mods.toByte(), 0) + ch.toString().toByteArray()))
     fun sendClipboard(s: String) = queue.offer(frame(C_CLIP_SET, s.toByteArray()))
+    fun lockPc() = queue.offer(frame(C_LOCK_PC))
     fun requestClipboard() = queue.offer(frame(C_CLIP_GET))
     fun sendImage(mime: String, data: ByteArray) {
         val m = mime.toByteArray()
@@ -152,6 +155,7 @@ class Control(private val ctx: Context, private val hostProvider: () -> String, 
                 val body = ByteArray(len)
                 inp.readFully(body)
                 when (body[0].toInt()) {
+                    C_RING -> main.post { FindPhone.start(ctx) }
                     C_CLIP_IMAGE -> if (len > 2) {
                         val ml = body[1].toInt() and 0xff
                         if (len > 2 + ml) {
