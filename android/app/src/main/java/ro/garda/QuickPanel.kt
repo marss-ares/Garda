@@ -201,16 +201,6 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             }
         }, Settings.ACTION_BLUETOOTH_SETTINGS)
     }
-                Build.VERSION.SDK_INT >= 31 && a.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ->
-                    a.requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 41)
-                else -> {
-                    @Suppress("DEPRECATION", "MissingPermission")
-                    runCatching { a.startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                    later(1500)
-                }
-            }
-        }, Settings.ACTION_BLUETOOTH_SETTINGS)
-    }
 
     // ---- Sunet: sonerie -> vibrații -> silențios (silențios doar cu acces „Nu deranja”)
     private fun soundTile(): View {
