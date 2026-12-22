@@ -23,6 +23,9 @@
     <!-- launcher: lista aplicațiilor instalate și dezinstalarea din meniu -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- doar pentru numele rețelei Wi-Fi în setările rapide (Android îl ascunde fără locație) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- setări rapide: Bluetooth (stare + pornire), Nu deranja, luminozitate -->
     <uses-permission android:name="android.permission.BLUETOOTH" />

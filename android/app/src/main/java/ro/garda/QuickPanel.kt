@@ -39,11 +39,20 @@ import java.util.Locale
 class QuickPanel(private val a: Activity, private val box: LinearLayout, private val close: () -> Unit) {
     private val d = a.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
-    private val ON = 0xFFE8EAED.toInt()
+    // dalele aprinse: culoarea din fundal, mai slabă (amestecată cu alb), ca textul închis să se citească
+    private val ON = soft(Accent.c(a))
     private val OFF = 0x1FFFFFFF
     private val G get() = Accent.c(a)
     private val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    companion object {
+        /** Culoarea de accent, deschisă: 72% alb + 28% accent. */
+        fun soft(c: Int): Int {
+            fun mix(x: Int) = (x * 0.28f + 255 * 0.72f).toInt().coerceIn(0, 255)
+            return android.graphics.Color.rgb(mix(android.graphics.Color.red(c)), mix(android.graphics.Color.green(c)), mix(android.graphics.Color.blue(c)))
+        }
+    }
 
     private fun later(ms: Long = 350) { box.postDelayed({ if (box.visibility == View.VISIBLE) build() }, ms) }
 
@@ -83,6 +92,12 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
 
         // dalele
         val tiles = mutableListOf<View>()
+        // numele Wi-Fi cere locația: întrebăm o singură dată, la prima deschidere
+        val lp = a.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        if (!lp.getBoolean("askedLoc", false) && a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            lp.edit().putBoolean("askedLoc", true).apply()
+            a.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 33)
+        }
         tiles += wifiTile()
         tiles += bluetoothTile()
         tiles += tile(R.drawable.lc_flashlight, "Flashlight", if (Torch.on) "On" else "Off", Torch.on,
@@ -269,7 +284,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
         val cm = a.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         val state = when {
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Connected"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> ssid(wm) ?: "Connected"
             on -> "On · not connected"
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Off · mobile data"
             else -> "Off"
@@ -282,11 +297,27 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
         }, Settings.ACTION_WIFI_SETTINGS, waitFor = { wm.isWifiEnabled != on && wm.wifiState != WifiManager.WIFI_STATE_ENABLING && wm.wifiState != WifiManager.WIFI_STATE_DISABLING })
     }
 
+    /** Numele rețelei Wi-Fi (Android îl dă doar cu permisiunea de locație și locația pornită). */
+    private fun ssid(wm: WifiManager): String? {
+        if (a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        @Suppress("DEPRECATION")
+        val s = runCatching { wm.connectionInfo?.ssid }.getOrNull()?.trim('"') ?: return null
+        return s.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+    }
+
+    /** Dispozitivul Bluetooth conectat acum (căști, boxă, ceas...), dacă e unul. */
+    @Suppress("MissingPermission")
+    private fun btConnected(ad: android.bluetooth.BluetoothAdapter?): String? = runCatching {
+        ad?.bondedDevices?.firstOrNull { d -> runCatching { d.javaClass.getMethod("isConnected").invoke(d) as Boolean }.getOrDefault(false) }
+            ?.let { d -> runCatching { d.javaClass.getMethod("getAlias").invoke(d) as? String }.getOrNull() ?: d.name }
+    }.getOrNull()
+
     // ---- Bluetooth: pornit / oprit direct dintr-o atingere
     private fun bluetoothTile(): View {
         val ad = (a.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
         val on = runCatching { ad?.isEnabled == true }.getOrDefault(false)
-        return tile(if (on) R.drawable.lc_bluetooth else R.drawable.lc_bluetooth_off, "Bluetooth", if (on) "On" else "Off", on, {
+        val dev = if (on) btConnected(ad) else null
+        return tile(if (on) R.drawable.lc_bluetooth else R.drawable.lc_bluetooth_off, "Bluetooth", dev ?: if (on) "On" else "Off", on, {
             if (ad != null) {
                 @Suppress("DEPRECATION", "MissingPermission")
                 val ok = runCatching { if (on) ad.disable() else ad.enable() }.getOrDefault(false)
@@ -355,7 +386,7 @@ class Slider(ctx: Context, private val icon: Int, initial: Float, private val ch
         set(v) { field = v.coerceIn(0f, 1f); invalidate() }
     var valueToPos: (Float) -> Float = { it }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FFFFFFF }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8EAED.toInt() }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = QuickPanel.soft(Accent.c(ctx)) }
     private val ic = context.getDrawable(icon)!!.mutate()
     private val r = RectF()
 

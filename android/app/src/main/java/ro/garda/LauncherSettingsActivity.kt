@@ -499,6 +499,10 @@ class LauncherSettingsActivity : Activity() {
         permRow(R.drawable.lc_moon, "Do not disturb access", "Do not disturb and silent mode in quick settings", nmgr.isNotificationPolicyAccessGranted) {
             open(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
         }
+        permRow(R.drawable.lc_wifi, "Location", "Shows the Wi-Fi name in quick settings (Android requires it)",
+            runtime(android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 33)
+        }
         permRow(R.drawable.lc_calendar, "Calendar", "Next events on the home screen and in quick settings", runtime(android.Manifest.permission.READ_CALENDAR)) {
             requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
         }
