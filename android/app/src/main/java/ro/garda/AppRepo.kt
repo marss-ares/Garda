@@ -14,14 +14,17 @@ import java.util.Locale
 
 /** O aplicație din lista launcher-ului. */
 class AppEntry(
-    val label: String,
+    val originalLabel: String,
     val component: ComponentName,
     val user: UserHandle,
     private val loadIcon: () -> Drawable?,
 ) {
     val key: String = component.flattenToString()
+    /** Numele ales de utilizator (redenumire), altfel cel al aplicației. */
+    var customLabel: String? = null
+    val label: String get() = customLabel ?: originalLabel
     /** Litera din bara de alfabet (fără diacritice; cifre/simboluri = "#"). */
-    val letter: String = letterOf(label)
+    val letter: String get() = letterOf(label)
     private var iconCache: Drawable? = null
     val icon: Drawable? get() = iconCache ?: loadIcon().also { iconCache = it }
     fun clearIcon() { iconCache = null }
@@ -69,13 +72,54 @@ object AppRepo {
                 if (a.componentName.packageName == ctx.packageName && user == Process.myUserHandle()) continue
                 val app = ctx.applicationContext
                 list += AppEntry(a.label?.toString() ?: a.componentName.packageName, a.componentName, user) {
-                    // pachetul de iconițe ales (dacă are iconiță pentru aplicație), altfel iconița ei
-                    runCatching { IconPacks.iconFor(app, a.componentName) }.getOrNull() ?: runCatching { a.getBadgedIcon(0) }.getOrNull()
+                    // iconița aleasă pentru aplicația asta, apoi pachetul de iconițe, apoi iconița ei
+                    customIcon(app, a.componentName.flattenToString())
+                        ?: runCatching { IconPacks.iconFor(app, a.componentName) }.getOrNull()
+                        ?: runCatching { a.getBadgedIcon(0) }.getOrNull()
                 }
             }
         }
-        apps = list.sortedWith { x, y -> collator.compare(x.label, y.label) }
+        apps = list
+        applyOverrides(ctx)
     }
+
+    // ---------------- nume și iconițe alese de utilizator, folosire
+
+    private val collator: Collator get() = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+
+    /** Aplică numele schimbate și sortează din nou. */
+    fun applyOverrides(ctx: Context) {
+        val p = prefs(ctx)
+        for (a in apps) a.customLabel = p.getString("label_" + a.key, null)?.takeIf { it.isNotBlank() }
+        val c = collator
+        apps = apps.sortedWith { x, y -> c.compare(x.label, y.label) }
+    }
+
+    fun rename(ctx: Context, a: AppEntry, name: String?) {
+        val e = prefs(ctx).edit()
+        if (name.isNullOrBlank() || name == a.originalLabel) e.remove("label_" + a.key) else e.putString("label_" + a.key, name.trim())
+        e.apply()
+        applyOverrides(ctx)
+        listeners.toList().forEach { it() }
+    }
+
+    /** Iconiță aleasă: „pachet|nume_drawable”, sau null = automat. */
+    fun setCustomIcon(ctx: Context, a: AppEntry, value: String?) {
+        val e = prefs(ctx).edit()
+        if (value == null) e.remove("icon_" + a.key) else e.putString("icon_" + a.key, value)
+        e.apply()
+        a.clearIcon()
+        listeners.toList().forEach { it() }
+    }
+
+    private fun customIcon(ctx: Context, key: String): Drawable? {
+        val v = prefs(ctx).getString("icon_$key", null) ?: return null
+        val i = v.indexOf('|')
+        if (i <= 0) return null
+        return IconPacks.drawable(ctx, v.substring(0, i), v.substring(i + 1))
+    }
+
+    fun uses(ctx: Context, a: AppEntry) = prefs(ctx).getInt("uses_" + a.key, 0)
 
     private fun reload(ctx: Context) {
         load(ctx)
@@ -84,11 +128,23 @@ object AppRepo {
 
     fun setForTest(list: List<AppEntry>) { apps = list; frozen = true }
 
+    /** Lista pentru bara de litere: fără cele ascunse; la fiecare literă, după folosire (dacă e pornit). */
+    fun forList(ctx: Context): List<AppEntry> {
+        val v = visible(ctx)
+        if (!prefs(ctx).getBoolean("sortUsage", true)) return v
+        val p = prefs(ctx)
+        val c = collator
+        return v.groupBy { it.letter }.toSortedMap(compareBy<String> { if (it == "#") 1 else 0 }.thenBy { it })
+            .values.flatMap { g -> g.sortedWith(compareByDescending<AppEntry> { p.getInt("uses_" + it.key, 0) }.thenComparator { x, y -> c.compare(x.label, y.label) }) }
+    }
+
     fun find(key: String) = apps.firstOrNull { it.key == key }
 
     fun clearIcons() { apps.forEach { it.clearIcon() } }
 
     fun launch(ctx: Context, a: AppEntry, bounds: android.graphics.Rect? = null) {
+        // de câte ori e deschisă: în listă, la fiecare literă, cele folosite des apar primele
+        prefs(ctx).edit().putInt("uses_" + a.key, uses(ctx, a) + 1).apply()
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         runCatching { la.startMainActivity(a.component, a.user, bounds, null) }
             .onFailure { android.widget.Toast.makeText(ctx, "Can't open ${a.label}", android.widget.Toast.LENGTH_SHORT).show() }
@@ -168,7 +224,8 @@ object AppRepo {
     fun search(ctx: Context, q: String): List<AppEntry> {
         val n = norm(q)
         if (n.isEmpty()) return emptyList()
-        return visible(ctx).filter { norm(it.label).contains(n) }
+        // căutarea găsește și aplicațiile ascunse, după numele (schimbat) afișat
+        return apps.filter { norm(it.label).contains(n) || norm(it.originalLabel).contains(n) }
             .sortedBy { if (norm(it.label).startsWith(n)) 0 else 1 }
     }
 

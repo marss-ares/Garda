@@ -24,6 +24,8 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     var letterSizeDp = 10f
         set(v) { field = v; invalidate() }
     var color = 0xFFECECEC.toInt()
+    var onAccent = 0xFF111214.toInt()
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     var accent = 0xFFA8B0BC.toInt()
 
     /** (literă, y în ecran) când se schimbă litera sub deget. */
@@ -71,7 +73,12 @@ class AlphabetBar(ctx: Context) : View(ctx) {
                 col = if (l == current) accent else color
             }
             paint.textSize = size
-            paint.color = col
+            if (touching && l == current) {
+                // litera curentă: mai mare, într-un cerc colorat
+                bubblePaint.color = accent
+                c.drawCircle(x, cy, size * 0.95f, bubblePaint)
+                paint.color = onAccent
+            } else paint.color = col
             c.drawText(l, x, cy + size * 0.35f, paint)
         }
     }

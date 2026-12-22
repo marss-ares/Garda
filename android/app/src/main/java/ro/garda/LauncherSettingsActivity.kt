@@ -444,6 +444,15 @@ class LauncherSettingsActivity : Activity() {
         slider(look, "App list: text size", "listSize", 19, 12, 32, "sp")
         slider(look, "App list: icon size (0 = none)", "listIcon", 38, 0, 64, "dp")
         slider(look, "Alphabet letter size", "letterSize", 10, 7, 20, "dp")
+        slider(look, "App list: spacing between apps", "listSpacing", 9, 0, 28, "dp")
+        switch(look, "Big letter bubble (top left)", "letterBubble", true, R.drawable.lc_circle,
+            { if (it) "While you slide on the letters, the letter shows big in a circle" else "Off" })
+        switch(look, "Sort apps by usage in each letter", "sortUsage", true, R.drawable.lc_activity,
+            { if (it) "Under every letter, the apps you open most come first" else "Alphabetical" })
+
+        look.addView(text("Animations", 13f, th.sub).apply { setPadding(0, dp(16), 0, 0) })
+        slider(look, "Animation speed (0 = off)", "animSpeed", 100, 0, 300, "%")
+        slider(look, "Action button animation: corner roundness", "morphRadius", 28, 0, 80, "dp")
         look.addView(text("Font weight", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
         val wsel = lp.getInt("favWeight", 1)
         chips(look, listOf("Thin", "Normal", "Bold").mapIndexed { i, n -> n to (i == wsel) }) { lp.edit().putInt("favWeight", it).apply(); build() }
@@ -458,7 +467,7 @@ class LauncherSettingsActivity : Activity() {
         root.isFocusableInTouchMode = true
         root.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
         root.requestFocus()
-        setContentView(ScrollView(this).apply {
+        setContentView(PullScrollView(this).apply {
             fitsSystemWindows = true
             setBackgroundColor(th.bg)
             addView(root, ViewGroup.LayoutParams(-1, -2))

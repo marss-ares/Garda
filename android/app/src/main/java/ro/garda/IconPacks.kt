@@ -80,4 +80,41 @@ object IconPacks {
         }
         map = m
     }
+
+    // ---------------- alegerea unei iconițe anume pentru o aplicație
+
+    private val resCache = HashMap<String, Resources>()
+
+    private fun resOf(ctx: Context, pkg: String): Resources? =
+        resCache[pkg] ?: runCatching { ctx.packageManager.getResourcesForApplication(pkg) }.getOrNull()?.also { resCache[pkg] = it }
+
+    /** O iconiță din pachet, după numele ei. */
+    fun drawable(ctx: Context, pkg: String, name: String): Drawable? {
+        val r = resOf(ctx, pkg) ?: return null
+        val id = r.getIdentifier(name, "drawable", pkg).takeIf { it != 0 } ?: r.getIdentifier(name, "mipmap", pkg)
+        if (id == 0) return null
+        return runCatching { r.getDrawable(id, null) }.getOrNull()
+    }
+
+    /** Toate iconițele din pachet (din drawable.xml dacă există, altfel din appfilter.xml). */
+    fun allIcons(ctx: Context, pkg: String): List<String> {
+        val r = resOf(ctx, pkg) ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        fun scan(parser: XmlPullParser, tag: String, attr: String) {
+            runCatching {
+                var ev = parser.eventType
+                while (ev != XmlPullParser.END_DOCUMENT) {
+                    if (ev == XmlPullParser.START_TAG && parser.name == tag) parser.getAttributeValue(null, attr)?.let { out += it }
+                    ev = parser.next()
+                }
+            }
+        }
+        r.getIdentifier("drawable", "xml", pkg).takeIf { it != 0 }?.let { scan(r.getXml(it), "item", "drawable") }
+        if (out.isEmpty()) {
+            val p = r.getIdentifier("appfilter", "xml", pkg).takeIf { it != 0 }?.let { r.getXml(it) }
+                ?: runCatching { XmlPullParserFactory.newInstance().newPullParser().apply { setInput(r.assets.open("appfilter.xml"), "UTF-8") } }.getOrNull()
+            p?.let { scan(it, "item", "drawable") }
+        }
+        return out.toList()
+    }
 }

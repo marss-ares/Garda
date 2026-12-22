@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -39,6 +40,10 @@ class TandemActivity : Activity() {
     private val cAccentBg get() = th.accentBg
     private val cText get() = th.text
     private val cGreen = Color.parseColor("#34C759")
+    // design Tandem: verdele Garda pentru „activ”, carduri închise
+    private val G = 0xFF13885B.toInt()
+    private val CARD = 0xFF1C1D21.toInt()
+    private val TILE = 0xFF26272C.toInt()
     private val cAmber = Color.parseColor("#FFB020")
     private val cRed = Color.parseColor("#FF5A5F")
     private val cGray get() = th.dim
@@ -64,7 +69,8 @@ class TandemActivity : Activity() {
     private lateinit var frameChips: List<Pair<Int, TextView>>
     private lateinit var brLabel: TextView
     private lateinit var brBar: SeekBar
-    private lateinit var swAuto: Switch
+    private lateinit var hero: LinearLayout
+    private var autoConnect = false
 
     private var speaker = true
     private var mic = false
@@ -95,7 +101,7 @@ class TandemActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
         refresh()
-        if (savedInstanceState == null && Engine.current == null && swAuto.isChecked && ip.text.isNotBlank()) connect()
+        if (savedInstanceState == null && Engine.current == null && autoConnect && ip.text.isNotBlank()) connect()
     }
 
     override fun onResume() {
@@ -139,8 +145,8 @@ class TandemActivity : Activity() {
     private fun card(parent: LinearLayout, top: Int = 12): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(cCard, 6)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = round(CARD, 20, 0x1FFFFFFF)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         parent.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
         return c
@@ -159,13 +165,13 @@ class TandemActivity : Activity() {
     }
 
     private fun sectionTitle(parent: LinearLayout, s: String) =
-        parent.addView(text(s, 13f, cSub, true).apply { setPadding(dp(4), dp(18), 0, dp(2)); letterSpacing = 0.05f })
+        parent.addView(text(s, 12f, cSub, true).apply { setPadding(dp(6), dp(22), 0, dp(4)); letterSpacing = 0.08f })
 
     /** Tile pătrățos: iconiță + titlu + subtitlu. */
     inner class Tile(parent: LinearLayout, icon: Int, title: String, private val sub: String, onClick: () -> Unit) {
         val view = LinearLayout(this@TandemActivity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setPadding(dp(16), dp(18), dp(16), dp(16))
             setOnClickListener { onClick() }
         }
         private val e = imageIcon(icon, cText)
@@ -179,10 +185,11 @@ class TandemActivity : Activity() {
         }
 
         fun setActive(on: Boolean, subText: String? = null) {
-            view.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
+            view.background = clickable(if (on) G else TILE, 18)
             s.text = subText ?: sub
-            s.setTextColor(if (on) cText else cSub)
-            e.imageTintList = ColorStateList.valueOf(if (on) cAccent else cText)
+            s.setTextColor(if (on) 0xDDFFFFFF.toInt() else cSub)
+            t.setTextColor(if (on) Color.WHITE else cText)
+            e.imageTintList = ColorStateList.valueOf(if (on) Color.WHITE else cText)
         }
     }
 
@@ -207,20 +214,42 @@ class TandemActivity : Activity() {
     }
 
     private fun setChip(v: TextView, on: Boolean) {
-        v.background = clickable(if (on) cAccentBg else cTile, 4, if (on) cAccent else null)
-        v.setTextColor(if (on) cText else cSub)
-        v.compoundDrawableTintList = ColorStateList.valueOf(if (on) cText else cSub)
+        v.background = clickable(if (on) G else TILE, 12)
+        v.setTextColor(if (on) Color.WHITE else cSub)
+        v.compoundDrawableTintList = ColorStateList.valueOf(if (on) Color.WHITE else cSub)
     }
 
     private fun slider(max: Int, onChange: (Int) -> Unit, onStop: () -> Unit = {}) = SeekBar(this).apply {
         this.max = max
-        progressTintList = ColorStateList.valueOf(cAccent)
-        thumbTintList = ColorStateList.valueOf(cAccent)
+        progressTintList = ColorStateList.valueOf(G)
+        thumbTintList = ColorStateList.valueOf(Color.WHITE)
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) = onChange(p)
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) = onStop()
         })
+    }
+
+    /** Rând cu text și comutator propriu (verde = pornit). */
+    private fun toggleRow(label: String, key: String): View {
+        var on = prefs.getBoolean(key, false)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
+        row.addView(text(label, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        val track = android.widget.FrameLayout(this).apply { background = GradientDrawable().apply { setColor(if (on) G else 0xFF5A5E66.toInt()); cornerRadius = dp(15).toFloat() } }
+        val knob = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            translationX = if (on) dp(22).toFloat() else 0f
+        }
+        track.addView(knob, android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(3) })
+        row.addView(track, LinearLayout.LayoutParams(dp(52), dp(30)))
+        row.setOnClickListener {
+            on = !on
+            prefs.edit().putBoolean(key, on).apply()
+            if (key == "auto") autoConnect = on
+            (track.background as GradientDrawable).setColor(if (on) G else 0xFF5A5E66.toInt())
+            knob.animate().translationX(if (on) dp(22).toFloat() else 0f).setDuration(150).start()
+        }
+        return row
     }
 
     /** Antet care deschide/închide o secțiune. */
@@ -254,10 +283,19 @@ class TandemActivity : Activity() {
         }
 
         HomeStyle.topOffsetPx(this).takeIf { it > 0 }?.let { root.addView(View(this), LinearLayout.LayoutParams(-1, it)) }
-        root.addView(text("Tandem", 26f, cText, true).apply { setPadding(dp(4), 0, 0, dp(4)) })
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(8)) }
+        titleRow.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            background = GradientDrawable().apply { setColor(G); cornerRadius = dp(12).toFloat() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
+        val tt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tt.addView(text("Tandem", 26f, cText).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) })
+        tt.addView(text("Your phone and your PC, together", 13f, cSub))
+        titleRow.addView(tt)
+        root.addView(titleRow)
 
         // ---- cardul de stare
-        val hero = card(root, 8)
+        hero = card(root, 8)
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dot = text("●", 18f, cGray)
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
@@ -275,13 +313,13 @@ class TandemActivity : Activity() {
             textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
-            background = round(cTile, 4)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = round(TILE, 14)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
         }
         pcBox.addView(ip, LinearLayout.LayoutParams(0, -2, 1f))
         fun iconBtn(res: Int, f: () -> Unit) = pcBox.addView(imageIcon(res, cText).apply {
             setPadding(dp(13), dp(13), dp(13), dp(13))
-            background = clickable(cTile, 4)
+            background = clickable(TILE, 14)
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         iconBtn(R.drawable.lc_search) { discover() }
@@ -346,14 +384,7 @@ class TandemActivity : Activity() {
 
         // ---- avansate
         advanced = collapsible(root, "Advanced settings", R.drawable.lc_settings, false, "openAdvanced")
-        swAuto = Switch(this).apply {
-            text = "Auto-connect on open"
-            setTextColor(cText)
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0xFF34C759.toInt(), 0xFF5A5E66.toInt()))
-            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("auto", on).apply() }
-        }
-        advanced.addView(swAuto)
+        advanced.addView(toggleRow("Auto-connect on open", "auto"))
         advanced.addView(text("Mic: codec", 13f, cSub).apply { setPadding(dp(4), dp(14), 0, dp(6)) })
         val cr = row(advanced, 0)
         codecChips = listOf(
@@ -376,8 +407,8 @@ class TandemActivity : Activity() {
         advanced.addView(text("Codec and packet size for PC sound are set in the PC app.", 12f, cSub)
             .apply { setPadding(dp(4), dp(14), 0, 0) })
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(cBg)
+        setContentView(PullScrollView(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17191C.toInt(), 0xFF0C0D0F.toInt()))
             addView(root, ViewGroup.LayoutParams(-1, -2))
         })
     }
@@ -388,7 +419,7 @@ class TandemActivity : Activity() {
         ip.setText(prefs.getString("ip", ""))
         speaker = prefs.getBoolean("speaker", true)
         mic = prefs.getBoolean("mic", false)
-        swAuto.isChecked = prefs.getBoolean("auto", false)
+        autoConnect = prefs.getBoolean("auto", false)
         micCodec = prefs.getInt("micCodec", Protocol.CODEC_OPUS)
         micFrame = prefs.getInt("micFrame", 50)
         brBar.progress = bitrates.indexOf(prefs.getInt("micBitrate", 64)).coerceAtLeast(0)
@@ -662,7 +693,9 @@ class TandemActivity : Activity() {
             pcBox.visibility = View.VISIBLE
             btnConnect.text = "Connect"
             btnConnect.setTextColor(th.onAccent)
-            btnConnect.background = clickable(cAccent, 4)
+            btnConnect.background = clickable(G, 28)
+            btnConnect.setTextColor(Color.WHITE)
+            hero.background = round(CARD, 20, 0x1FFFFFFF)
             details.text = "Not connected."
             return
         }
@@ -679,7 +712,9 @@ class TandemActivity : Activity() {
         pcBox.visibility = View.GONE
         btnConnect.text = "Disconnect"
         btnConnect.setTextColor(cText)
-        btnConnect.background = clickable(cTile, 4, cRed)
+        btnConnect.background = clickable(0xFF2A2B30.toInt(), 28, cRed)
+        // conectat: cardul de stare devine verde Garda
+        hero.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF17996A.toInt(), 0xFF0E6A47.toInt())).apply { cornerRadius = dp(20).toFloat() }
 
         val noAnswer = System.currentTimeMillis() - maxOf(st.lastPong, st.startedAt) > 3000
         val pc = Engine.pcLabel(this)

@@ -18,6 +18,13 @@ class HomeStyle(ctx: Context) {
     val listText = p.getInt("listSize", 19)         // sp, lista cu toate aplicațiile
     val listIcon = p.getInt("listIcon", 38)         // dp, 0 = fără
     val letterSize = p.getInt("letterSize", 10)     // dp, literele din bară
+    val listSpacing = p.getInt("listSpacing", 9)    // dp, distanța dintre aplicații în listă
+    val animSpeed = p.getInt("animSpeed", 100)      // %, 0 = fără animații
+    val morphRadius = p.getInt("morphRadius", 28)   // dp, colțurile animației butonului de acțiune
+    val bubble = p.getBoolean("letterBubble", true) // cercul mare cu litera, sus în stânga
+
+    /** Durata unei animații după viteza aleasă (0 = instant). */
+    fun dur(ms: Long): Long = if (animSpeed <= 0) 0L else ms * 100 / animSpeed
     val showDate = p.getBoolean("showDate", true)
     val lettersOnHome = p.getBoolean("lettersHome", true)
     val usableTop = p.getInt("usableTop", 0)        // % de sus ignorat (ecran stricat sus)
