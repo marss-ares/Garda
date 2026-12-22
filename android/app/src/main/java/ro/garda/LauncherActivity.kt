@@ -770,7 +770,7 @@ class LauncherActivity : Activity() {
             text = "⇕  Apps start here"; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = GradientDrawable().apply { setColor(Accent.c(this)); cornerRadius = 22 * d }
+            background = GradientDrawable().apply { setColor(Accent.c(this@LauncherActivity)); cornerRadius = 22 * d }
         }
         ov.addView(line, FrameLayout.LayoutParams(-1, dp(3)))
         ov.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
@@ -784,7 +784,7 @@ class LauncherActivity : Activity() {
         fun b(label: String, primary: Boolean, f: () -> Unit) = btns.addView(TextView(this).apply {
             text = label; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply { setColor(if (primary) Accent.c(this) else 0xE6232428.toInt()); cornerRadius = 22 * d }
+            background = GradientDrawable().apply { setColor(if (primary) Accent.c(this@LauncherActivity) else 0xE6232428.toInt()); cornerRadius = 22 * d }
             setOnClickListener { f() }
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5); marginEnd = dp(5) })
         b("Reset", false) { prefs.edit().remove("favTop").apply(); root.removeView(ov); rebuild() }

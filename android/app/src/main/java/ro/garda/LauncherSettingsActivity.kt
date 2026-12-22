@@ -476,7 +476,7 @@ class LauncherSettingsActivity : Activity() {
             r.addView(ImageView(this).apply {
                 setImageResource(icon); imageTintList = ColorStateList.valueOf(Color.WHITE)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) Accent.c(this) else 0xFF3A3B41.toInt()) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (ok) Accent.c(this@LauncherSettingsActivity) else 0xFF3A3B41.toInt()) }
             }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
             val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             t.addView(text(title, 15f))
