@@ -1471,6 +1471,8 @@ class LauncherActivity : Activity() {
 
     private fun showSearch() {
         search.visibility = View.VISIBLE
+        adapter.reload()
+        listView.setSelection(0)
         search.requestFocus()
         search.post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(search, InputMethodManager.SHOW_IMPLICIT) }
     }
@@ -1520,7 +1522,11 @@ class LauncherActivity : Activity() {
         fun reload() = setQuery(if (this@LauncherActivity::search.isInitialized) search.text.toString() else "")
 
         fun setQuery(q: String) {
-            items = if (q.isBlank()) {
+            val searching = this@LauncherActivity::search.isInitialized && search.visibility == View.VISIBLE
+            items = if (q.isBlank() && searching) {
+                // căutare deschisă, încă nimic scris: aplicațiile instalate cel mai recent
+                listOf<Any>("Recently installed") + AppRepo.recent(this@LauncherActivity, 12)
+            } else if (q.isBlank()) {
                 val out = mutableListOf<Any>()
                 var last = ""
                 for (a in AppRepo.forList(this@LauncherActivity)) {

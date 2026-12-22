@@ -48,6 +48,17 @@ object AppRepo {
 
     fun addListener(l: () -> Unit) { listeners += l }
 
+    private val installTime = HashMap<String, Long>()
+
+    /** Aplicațiile instalate cel mai recent (cele venite cu telefonul rămân la urmă). */
+    fun recent(ctx: Context, n: Int): List<AppEntry> {
+        val pm = ctx.packageManager
+        return visible(ctx).sortedByDescending { a ->
+            val pkg = a.component.packageName
+            installTime.getOrPut(pkg) { runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L) }
+        }.take(n)
+    }
+
     /** Încarcă iconițele în fundal, ca lista și alfabetul să nu aștepte după ele. */
     fun prewarm() {
         val list = apps.toList()
