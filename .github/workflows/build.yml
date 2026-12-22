@@ -81,7 +81,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependencies
-        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 cmake
+        timeout-minutes: 10
+        run: |
+          # o oglindă apt blocată nu trebuie să țină build-ul o oră: încercăm de 3 ori, cu limită de timp
+          for i in 1 2 3; do
+            timeout 180 sudo apt-get update -o Acquire::Retries=3 && timeout 240 sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 cmake && break
+            sleep 10
+          done
+          which x86_64-w64-mingw32-gcc
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
