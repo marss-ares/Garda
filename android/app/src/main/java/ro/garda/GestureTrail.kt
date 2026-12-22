@@ -1,6 +1,5 @@
 package ro.garda
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -25,7 +24,7 @@ class GestureTrail(ctx: Context) : View(ctx) {
     private var ideal: Path? = null
     private var idealText = ""
     private var textX = 0f; private var textY = 0f
-    private var anim: ValueAnimator? = null
+    private var anim: Tween? = null
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null) } // pentru umbra (strălucirea) formei
 
@@ -51,26 +50,19 @@ class GestureTrail(ctx: Context) : View(ctx) {
         invalidate()
         if (durationMs <= 0L) { hide(); done(); return }
         pivotX = textX; pivotY = points.map { it.y }.average().toFloat()
-        anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = durationMs
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                val s = 0.92f + 0.12f * t
-                scaleX = s; scaleY = s
-                alpha = if (t < 0.6f) 1f else 1f - (t - 0.6f) / 0.4f
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) { hide() }
-            })
-            start()
-        }
+        anim = Tween(durationMs, Tween.DECEL, { t ->
+            val sc = 0.92f + 0.12f * t
+            scaleX = sc; scaleY = sc
+            alpha = if (t < 0.6f) 1f else 1f - (t - 0.6f) / 0.4f
+        }, { hide() }).start()
         // acțiunea pornește pe la jumătatea animației, ca forma să se vadă
         postDelayed(done, durationMs / 2)
     }
 
     /** Nerecunoscut: urma se stinge repede. */
     fun fail() {
-        animate().alpha(0f).setDuration(220).withEndAction { hide() }.start()
+        anim?.cancel()
+        anim = Tween(220, Tween.EASE, { alpha = 1f - it }, { hide() }).start()
     }
 
     fun hide() {

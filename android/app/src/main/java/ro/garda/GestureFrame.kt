@@ -14,6 +14,9 @@ class GestureFrame(ctx: Context) : FrameLayout(ctx) {
     /** Tragere în jos (modul pentru ecran stricat sus): dacă e voie acum, distanța în timp real și la final. */
     var canPull: (() -> Boolean)? = null
     var onPull: ((Float) -> Unit)? = null
+    /** E coborât acum? (atunci tragerea în sus îl urcă) */
+    var canPullUp: (() -> Boolean)? = null
+    var onPullStart: (() -> Unit)? = null
     var onPullEnd: ((Float) -> Unit)? = null
     private var pulling = false
 
@@ -43,9 +46,11 @@ class GestureFrame(ctx: Context) : FrameLayout(ctx) {
                 pts += Gestures.P(e.x, e.y)
                 val dx = e.x - x0
                 val dy = e.y - y0
-                if (dy > slop * 3 && dy > abs(dx) * 1.4f && canPull?.invoke() == true) {
+                val steep = abs(dy) > slop * 3 && abs(dy) > abs(dx) * 1.4f
+                if (steep && ((dy > 0 && canPull?.invoke() == true) || (dy < 0 && canPullUp?.invoke() == true))) {
                     pulling = true; fired = true
                     y0 = e.y
+                    onPullStart?.invoke()
                     return true
                 }
                 val steepDown = dy > 0 && dy > abs(dx) * 1.4f && canPull?.invoke() == true
@@ -85,8 +90,8 @@ class GestureFrame(ctx: Context) : FrameLayout(ctx) {
         }
         if (pulling) {
             when (e.actionMasked) {
-                MotionEvent.ACTION_MOVE -> onPull?.invoke((e.y - y0).coerceAtLeast(0f))
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pulling = false; onPullEnd?.invoke((e.y - y0).coerceAtLeast(0f)) }
+                MotionEvent.ACTION_MOVE -> onPull?.invoke(e.y - y0)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pulling = false; onPullEnd?.invoke(e.y - y0) }
             }
         }
         return fired

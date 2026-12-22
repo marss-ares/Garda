@@ -29,6 +29,7 @@ class LauncherSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = intent.getStringExtra("page")
         Themes.applyBars(this, th)
     }
 
@@ -38,7 +39,11 @@ class LauncherSettingsActivity : Activity() {
     }
 
     private fun round(c: Int, stroke: Int? = null) = GradientDrawable().apply {
-        setColor(c); cornerRadius = 6 * d; stroke?.let { setStroke(dp(1), it) }
+        setColor(c); cornerRadius = 12 * d; stroke?.let { setStroke(dp(1), it) }
+    }
+
+    private fun rr(c: Int, radiusDp: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(c); cornerRadius = radiusDp * d; stroke?.let { setStroke(dp(1), it) }
     }
 
     private fun clickable(c: Int, stroke: Int? = null) =
@@ -48,22 +53,98 @@ class LauncherSettingsActivity : Activity() {
         text = s; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
+    // ---- pagini: lista de categorii, apoi o categorie deschisă
+    private var page: String? = null
+    private val CARD = 0xFF1C1D21.toInt()
+    private val G = 0xFF13885B.toInt()
+
+    /** Categoriile din pagina principală: titlu (= numele secțiunii), iconiță, culoare, descriere. */
+    private val categories = listOf(
+        listOf("Home screen", R.drawable.lc_smartphone, 0xFF13885B, "Default launcher, alphabet bar"),
+        listOf("Appearance", R.drawable.lc_palette, 0xFF8E5BFF, "Sizes, icon shape, animations, theme"),
+        listOf("Gestures (draw on the home screen)", R.drawable.lc_sparkles, 0xFFFF8A3D, "Circle, triangle, check…"),
+        listOf("Action button (bottom right)", R.drawable.lc_globe, 0xFF3D8BFF, "Tap, swipe up, swipe left"),
+        listOf("Home screen widgets", R.drawable.lc_layout_grid, 0xFF2BB6C9, "Now playing, weather, countdowns"),
+        listOf("Favorites", R.drawable.lc_star, 0xFFE8B23A, "Order and remove"),
+        listOf("Hidden apps", R.drawable.lc_eye_off, 0xFF7A7F88, "Apps not shown in the list"),
+        listOf("Screen (broken top area)", R.drawable.lc_move_vertical, 0xFFE0565B, "Use only the bottom, pull down"),
+        listOf("Tandem · link with the PC", R.drawable.lc_monitor, 0xFF13885B, "PC sound, mic, keyboard, clipboard"),
+    )
+
+    /** Secțiunea se vede doar în pagina ei; în rest e construită „în gol” (nu apare). */
     private fun section(title: String, icon: Int): LinearLayout {
-        root.addView(text(title.uppercase(), 12f, th.sub, true).apply {
-            setPadding(dp(4), dp(20), 0, dp(6)); letterSpacing = 0.06f
-            setCompoundDrawablesRelative(resources.getDrawable(icon, theme).mutate().apply { setTint(th.sub); setBounds(0, 0, dp(14), dp(14)) }, null, null, null)
-            compoundDrawablePadding = dp(8)
-        })
-        val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(th.card); setPadding(dp(14), dp(12), dp(14), dp(12)) }
-        root.addView(c, LinearLayout.LayoutParams(-1, -2))
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rr(CARD, 20, 0x1FFFFFFF)
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+        }
+        if (page == title) root.addView(c, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         return c
+    }
+
+    private fun header() {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(14)) }
+        if (page == null) {
+            r.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_launcher_foreground)
+                background = GradientDrawable().apply { setColor(G); cornerRadius = 12 * d }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(text("Settings", 26f).apply { typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL) })
+            t.addView(text("Garda launcher", 13f, th.sub))
+            r.addView(t)
+        } else {
+            r.addView(ImageView(this).apply {
+                setImageResource(R.drawable.lc_chevron_left); imageTintList = ColorStateList.valueOf(th.text)
+                setPadding(dp(10), dp(10), dp(10), dp(10)); background = clickable(CARD)
+                setOnClickListener { page = null; build() }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+            r.addView(text(page!!.substringBefore(" (").substringBefore(" ·"), 22f).apply {
+                typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            })
+        }
+        root.addView(r)
+    }
+
+    /** Pagina principală: categoriile, ca rânduri mari cu iconiță colorată. */
+    private fun menu() {
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rr(CARD, 22, 0x1FFFFFFF); setPadding(dp(6), dp(6), dp(6), dp(6)) }
+        for ((i, c) in categories.withIndex()) {
+            val title = c[0] as String
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, rr(Color.WHITE, 16))
+                setOnClickListener { page = title; build() }
+            }
+            r.addView(ImageView(this).apply {
+                setImageResource(c[1] as Int); imageTintList = ColorStateList.valueOf(Color.WHITE)
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                background = GradientDrawable().apply { setColor((c[2] as Long).toInt()); cornerRadius = 12 * d }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(text(title.substringBefore(" (").substringBefore(" ·"), 16f))
+            t.addView(text(c[3] as String, 12f, th.sub))
+            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(ImageView(this).apply { setImageResource(R.drawable.lc_chevron_right); imageTintList = ColorStateList.valueOf(th.dim) },
+                LinearLayout.LayoutParams(dp(18), dp(18)))
+            card.addView(r)
+            if (i < categories.size - 1) card.addView(View(this).apply { setBackgroundColor(0x14FFFFFF) },
+                LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(66); marginEnd = dp(12) })
+        }
+        root.addView(card)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != null) { page = null; build() } else super.onBackPressed()
     }
 
     private fun action(parent: LinearLayout, label: String, icon: Int, onClick: () -> Unit) {
         parent.addView(text(label, 15f).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = clickable(th.tile)
+            background = clickable(0xFF26272C.toInt())
             setCompoundDrawablesRelative(resources.getDrawable(icon, theme).mutate().apply { setTint(th.text); setBounds(0, 0, dp(18), dp(18)) }, null, null, null)
             compoundDrawablePadding = dp(12)
             setOnClickListener { onClick() }
@@ -238,7 +319,8 @@ class LauncherSettingsActivity : Activity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
         // ecran stricat sus: pagina începe mai jos
         HomeStyle.topOffsetPx(this).takeIf { it > 0 }?.let { root.addView(View(this), LinearLayout.LayoutParams(-1, it)) }
-        root.addView(text("Settings", 26f, th.text, true))
+        header()
+        if (page == null) menu()
 
         val home = section("Home screen", R.drawable.lc_smartphone)
         if (DefaultHome.isDefault(this)) {
@@ -252,13 +334,17 @@ class LauncherSettingsActivity : Activity() {
         }
 
         home.addView(text("Alphabet bar (right edge)", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
-        val mode = lp.getString("alphaMode", "list")
-        chips(home, listOf("Full list" to (mode != "panel"), "Panel (pick directly)" to (mode == "panel"))) {
-            lp.edit().putString("alphaMode", if (it == 0) "list" else "panel").apply(); build()
+        val mode = lp.getString("alphaMode2", "letter")
+        chips(home, listOf("Letter apps (Niagara)" to (mode != "list"), "Full list" to (mode == "list"))) {
+            lp.edit().putString("alphaMode2", if (it == 0) "letter" else "list").apply(); build()
         }
-        home.addView(text(if (mode != "panel") "Slide on the letters and the full app list scrolls to that letter; then tap the app."
-            else "Slide on the letters, a panel with that letter's apps appears; slide onto an app and lift to open it.", 12f, th.sub)
+        home.addView(text(if (mode == "list") "Slide on the letters and the full app list scrolls to that letter; then tap the app."
+            else "Slide on the letters: the letters curve around your finger and only that letter's apps show on the left. Slide onto an app and lift to open it, or lift on the letter and tap.", 12f, th.sub)
             .apply { setPadding(0, dp(6), 0, 0) })
+        switch(home, "Alphabet follows your finger", "alphaFollow", true, R.drawable.lc_move_vertical,
+            { if (it) "Put your finger anywhere on the edge: the letters center there, small moves reach all of them" else "Letters stay in a fixed place" })
+        slider(home, "Alphabet height", "alphaHeight", 55, 25, 100, "%")
+        slider(home, "Alphabet position (top → bottom)", "alphaPos", 62, 0, 100, "%")
 
         val tandem = section("Tandem · link with the PC", R.drawable.lc_monitor)
         tandem.addView(text("PC sound on the phone, phone mic on the PC, phone as keyboard, clipboard and screen rotation.", 13f, th.sub))
@@ -309,7 +395,7 @@ class LauncherSettingsActivity : Activity() {
                 LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_x); imageTintList = ColorStateList.valueOf(th.sub)
-                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener { Countdowns.remove(this@LauncherSettingsActivity, i); build() }
             }, LinearLayout.LayoutParams(dp(36), dp(36)))
             wd.addView(r)
@@ -327,7 +413,7 @@ class LauncherSettingsActivity : Activity() {
             r.addView(text(info?.loadLabel(packageManager) ?: "Missing widget", 14f), LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_trash_2); imageTintList = ColorStateList.valueOf(th.sub)
-                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener {
                     runCatching { android.appwidget.AppWidgetHost(this@LauncherSettingsActivity, LauncherActivity.WIDGET_HOST_ID).deleteAppWidgetId(id) }
                     lpr.edit().putString("widgets", ids.filter { it != id }.joinToString(",")).apply()
@@ -346,7 +432,7 @@ class LauncherSettingsActivity : Activity() {
             val (label, icon) = Actions.describe(this, Actions.get(this, g))
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12)); background = clickable(th.tile)
+                setPadding(dp(12), dp(12), dp(12), dp(12)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener { chooseAction(g, gName) }
             }
             r.addView(text(gName, 14f, th.sub), LinearLayout.LayoutParams(0, -2, 1f))
@@ -377,7 +463,7 @@ class LauncherSettingsActivity : Activity() {
             r.addView(text(a.label, 15f).apply { isSingleLine = true }, LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(ImageView(this).apply {
                 setImageResource(R.drawable.lc_eye); imageTintList = ColorStateList.valueOf(th.text)
-                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener { AppRepo.setHidden(this@LauncherSettingsActivity, a, false); build() }
             }, LinearLayout.LayoutParams(dp(38), dp(38)))
             hid.addView(r)
@@ -401,7 +487,7 @@ class LauncherSettingsActivity : Activity() {
             val (label, icon) = Actions.describe(this, Gestures.action(this, sh.id))
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10)); background = clickable(th.tile)
+                setPadding(dp(12), dp(10), dp(12), dp(10)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener { chooseActionFor(sh.label) { Gestures.setAction(this@LauncherSettingsActivity, sh.id, it) } }
             }
             r.addView(text(sh.glyph, 22f).apply { gravity = Gravity.CENTER; minWidth = dp(36) })
@@ -420,7 +506,7 @@ class LauncherSettingsActivity : Activity() {
             r.addView(text(a.label, 15f).apply { isSingleLine = true }, LinearLayout.LayoutParams(0, -2, 1f))
             fun btn(icon: Int, f: () -> Unit) = r.addView(ImageView(this).apply {
                 setImageResource(icon); imageTintList = ColorStateList.valueOf(th.sub)
-                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(th.tile)
+                setPadding(dp(8), dp(8), dp(8), dp(8)); background = clickable(0xFF26272C.toInt())
                 setOnClickListener { f(); build() }
             }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(6) })
             btn(R.drawable.lc_arrow_up) { AppRepo.moveFavorite(this, a, -1) }
@@ -447,6 +533,11 @@ class LauncherSettingsActivity : Activity() {
                 }
                 .show()
         }
+        look.addView(text("Icon shape", 13f, th.sub).apply { setPadding(0, dp(12), 0, 0) })
+        val curShape = IconShape.current(this)
+        chips(look, IconShape.shapes.take(3).map { it.second to (it.first == curShape) }) { IconShape.set(this, IconShape.shapes[it].first); build() }
+        chips(look, IconShape.shapes.drop(3).map { it.second to (it.first == curShape) }) { IconShape.set(this, IconShape.shapes[it + 3].first); build() }
+
         // previzualizare live: schimbările se văd aici, fără să ieși pe ecranul principal
         look.addView(text("Preview", 13f, th.sub).apply { setPadding(0, dp(12), 0, dp(6)) })
         preview = FrameLayout(this).apply {
@@ -491,7 +582,7 @@ class LauncherSettingsActivity : Activity() {
         root.requestFocus()
         setContentView(PullScrollView(this).apply {
             fitsSystemWindows = true
-            setBackgroundColor(th.bg)
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF17191C.toInt(), 0xFF0C0D0F.toInt()))
             addView(root, ViewGroup.LayoutParams(-1, -2))
         })
     }

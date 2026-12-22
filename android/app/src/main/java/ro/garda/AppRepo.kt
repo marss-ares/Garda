@@ -73,9 +73,9 @@ object AppRepo {
                 val app = ctx.applicationContext
                 list += AppEntry(a.label?.toString() ?: a.componentName.packageName, a.componentName, user) {
                     // iconița aleasă pentru aplicația asta, apoi pachetul de iconițe, apoi iconița ei
-                    customIcon(app, a.componentName.flattenToString())
+                    IconShape.apply(app, customIcon(app, a.componentName.flattenToString())
                         ?: runCatching { IconPacks.iconFor(app, a.componentName) }.getOrNull()
-                        ?: runCatching { a.getBadgedIcon(0) }.getOrNull()
+                        ?: runCatching { a.getBadgedIcon(0) }.getOrNull())
                 }
             }
         }

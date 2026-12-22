@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Previzualizarea widget-ului Garda / Tandem în fereastra „Adaugă widget” -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:width="320dp" android:height="200dp">
+    <item><shape><solid android:color="#FF303134" /><corners android:radius="18dp" /></shape></item>
+    <!-- antet: punct verde, titlu, ping -->
+    <item android:left="18dp" android:top="20dp" android:width="12dp" android:height="12dp"><shape android:shape="oval"><solid android:color="#FF34C759" /></shape></item>
+    <item android:left="40dp" android:top="16dp" android:width="120dp" android:height="10dp"><shape><solid android:color="#FFECECEC" /><corners android:radius="5dp" /></shape></item>
+    <item android:left="40dp" android:top="32dp" android:width="160dp" android:height="7dp"><shape><solid android:color="#80A3A6AB" /><corners android:radius="4dp" /></shape></item>
+    <item android:left="250dp" android:top="16dp" android:width="52dp" android:height="20dp"><shape><solid android:color="#FFECECEC" /><corners android:radius="6dp" /></shape></item>
+    <!-- panoul cu date -->
+    <item android:left="16dp" android:top="54dp" android:width="288dp" android:height="54dp"><shape><solid android:color="#FF3A3B3F" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="36dp" android:top="64dp" android:width="22dp" android:height="22dp" android:drawable="@drawable/lc_volume_2" />
+    <item android:left="108dp" android:top="64dp" android:width="22dp" android:height="22dp" android:drawable="@drawable/lc_timer" />
+    <item android:left="180dp" android:top="64dp" android:width="22dp" android:height="22dp" android:drawable="@drawable/lc_mic" />
+    <item android:left="252dp" android:top="64dp" android:width="22dp" android:height="22dp" android:drawable="@drawable/lc_activity" />
+    <!-- butoane -->
+    <item android:left="16dp" android:top="120dp" android:width="140dp" android:height="30dp"><shape><solid android:color="#FF13885B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="70dp" android:top="125dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_power" />
+    <item android:left="164dp" android:top="120dp" android:width="66dp" android:height="30dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="238dp" android:top="120dp" android:width="66dp" android:height="30dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="16dp" android:top="158dp" android:width="66dp" android:height="28dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="90dp" android:top="158dp" android:width="66dp" android:height="28dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="164dp" android:top="158dp" android:width="66dp" android:height="28dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="238dp" android:top="158dp" android:width="66dp" android:height="28dp"><shape><solid android:color="#FF45464B" /><corners android:radius="8dp" /></shape></item>
+    <item android:left="187dp" android:top="125dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_volume_2" />
+    <item android:left="261dp" android:top="125dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_mic" />
+    <item android:left="39dp" android:top="162dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_keyboard" />
+    <item android:left="113dp" android:top="162dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_monitor_up" />
+    <item android:left="187dp" android:top="162dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_monitor_down" />
+    <item android:left="261dp" android:top="162dp" android:width="20dp" android:height="20dp" android:drawable="@drawable/lc_rotate_cw" />
+</layer-list>

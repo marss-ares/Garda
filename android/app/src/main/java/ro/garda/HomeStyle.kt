@@ -22,6 +22,12 @@ class HomeStyle(ctx: Context) {
     val animSpeed = p.getInt("animSpeed", 100)      // %, 0 = fără animații
     val morphRadius = p.getInt("morphRadius", 28)   // dp, colțurile animației butonului de acțiune
     val bubble = p.getBoolean("letterBubble", true) // cercul mare cu litera, sus în stânga
+    val alphaHeight = p.getInt("alphaHeight", 55)   // % din înălțime ocupat de alfabet
+    val alphaPos = p.getInt("alphaPos", 62)         // % poziția centrului (0 sus, 100 jos)
+    val alphaFollow = p.getBoolean("alphaFollow", true) // alfabetul se centrează unde pui degetul
+    val clockWeight = p.getInt("clockWeight", 0)    // 0 subțire, 1 normal, 2 gros
+    val showBattery = p.getBoolean("showBattery", false)
+    val showCalendar = p.getBoolean("showCalendar", false)
 
     /** Durata unei animații după viteza aleasă (0 = instant). */
     fun dur(ms: Long): Long = if (animSpeed <= 0) 0L else ms * 100 / animSpeed

@@ -1,13 +1,11 @@
 package ro.garda
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
-import android.view.animation.PathInterpolator
 
 /**
  * Animația butonului de acțiune: o formă (dreptunghi rotunjit sau cerc) care pornește din buton
@@ -21,7 +19,7 @@ class MorphOverlay(ctx: Context) : View(ctx) {
     private var cur = Frame(RectF(), 0f)
     private var icon: Drawable? = null
     private var iconAlpha = 1f
-    private var anim: ValueAnimator? = null
+    private var anim: Tween? = null
 
     /** Ultimele cadre jucate, ca să le putem juca înapoi. */
     var last: List<Frame> = emptyList()
@@ -54,27 +52,19 @@ class MorphOverlay(ctx: Context) : View(ctx) {
             cur = frames.last(); invalidate(); end(); return
         }
         val steps = frames.size - 1
-        anim = ValueAnimator.ofFloat(0f, steps.toFloat()).apply {
-            duration = each * steps
-            interpolator = PathInterpolator(0.3f, 0f, 0.2f, 1f)
-            addUpdateListener {
-                val v = it.animatedValue as Float
-                val i = v.toInt().coerceAtMost(steps - 1)
-                val t = v - i
-                val a = frames[i]; val b = frames[i + 1]
-                cur = Frame(
-                    RectF(lerp(a.rect.left, b.rect.left, t), lerp(a.rect.top, b.rect.top, t), lerp(a.rect.right, b.rect.right, t), lerp(a.rect.bottom, b.rect.bottom, t)),
-                    lerp(a.radius, b.radius, t)
-                )
-                // iconița acțiunii se vede la început și dispare când forma umple ecranul
-                iconAlpha = (1f - v / steps).coerceIn(0f, 1f)
-                invalidate()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) = end()
-            })
-            start()
-        }
+        anim = Tween(each * steps, Tween.EASE, { p ->
+            val v = p * steps
+            val i = v.toInt().coerceAtMost(steps - 1)
+            val t = v - i
+            val a = frames[i]; val b = frames[i + 1]
+            cur = Frame(
+                RectF(lerp(a.rect.left, b.rect.left, t), lerp(a.rect.top, b.rect.top, t), lerp(a.rect.right, b.rect.right, t), lerp(a.rect.bottom, b.rect.bottom, t)),
+                lerp(a.radius, b.radius, t)
+            )
+            // iconița acțiunii se vede la început și dispare când forma umple ecranul
+            iconAlpha = (1f - v / steps).coerceIn(0f, 1f)
+            invalidate()
+        }, end).start()
     }
 
     fun hide() {

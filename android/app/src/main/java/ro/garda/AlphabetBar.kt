@@ -25,6 +25,8 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     var color = 0xFFECECEC.toInt()
     var onAccent = 0xFF111214.toInt()
+    /** Stil Niagara: arc mare și larg în jurul degetului (altfel un val mic). */
+    var arc = true
     private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     var accent = 0xFFA8B0BC.toInt()
 
@@ -45,8 +47,20 @@ class AlphabetBar(ctx: Context) : View(ctx) {
     /** Zona verticală pe care stau literele (70% din înălțime, centrat). */
     // zona literelor: între marginile (padding) barei, cu puțin spațiu sus și jos
     private fun inner() = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(1f)
-    private fun top() = paddingTop + inner() * 0.06f
-    private fun span() = inner() * 0.88f
+
+    /** Cât din înălțime ocupă literele și unde stă centrul lor (0 sus, 1 jos). */
+    var bandHeight = 0.55f
+    var bandCenter = 0.62f
+    /** Literele se centrează unde atingi (mișcări mici ajung la toate literele). */
+    var follow = true
+    private var anchorY = -1f
+
+    private fun span() = inner() * bandHeight.coerceIn(0.2f, 1f)
+    private fun top(): Float {
+        val sp = span()
+        val c = if (follow && touching && anchorY >= 0) anchorY else paddingTop + inner() * bandCenter
+        return (c - sp / 2).coerceIn(paddingTop.toFloat(), paddingTop + inner() - sp)
+    }
     private fun step() = if (letters.isEmpty()) 0f else span() / letters.size
 
     private fun indexAt(y: Float): Int {
@@ -65,18 +79,21 @@ class AlphabetBar(ctx: Context) : View(ctx) {
             var size = base
             var col = color and 0x00FFFFFF or (0x70 shl 24)
             if (touching) {
-                // valul: deplasare și mărire după distanța față de deget (clopot Gauss)
-                val dist = (cy - fingerY) / (st * 2.2f)
+                // valul: deplasare și mărire după distanța față de deget (clopot Gauss).
+                // Arc (Niagara): larg și adânc, toate literele se curbează spre stânga.
+                val spread = if (arc) st * 7f else st * 2.2f
+                val depth = if (arc) width * 0.42f else 56 * d
+                val dist = (cy - fingerY) / spread
                 val w = exp(-(dist * dist)).toFloat()
-                x -= w * 56 * d
-                size = base + w * 16 * d
-                col = if (l == current) accent else color
+                x -= w * depth
+                size = base + w * (if (arc) 7 else 16) * d
+                col = color
             }
             paint.textSize = size
             if (touching && l == current) {
                 // litera curentă: mai mare, într-un cerc colorat
                 bubblePaint.color = accent
-                c.drawCircle(x, cy, size * 0.95f, bubblePaint)
+                c.drawCircle(x, cy, size * 1.15f, bubblePaint)
                 paint.color = onAccent
             } else paint.color = col
             c.drawText(l, x, cy + size * 0.35f, paint)
@@ -92,6 +109,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && e.x < width - 34 * d) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) anchorY = e.y
                 parent?.requestDisallowInterceptTouchEvent(true)
                 touching = true
                 fingerY = e.y
@@ -109,6 +127,7 @@ class AlphabetBar(ctx: Context) : View(ctx) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 touching = false
+                anchorY = -1f
                 val l = current
                 current = null
                 invalidate()
