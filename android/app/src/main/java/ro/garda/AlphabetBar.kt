@@ -113,7 +113,12 @@ class AlphabetBar(ctx: Context) : View(ctx) {
         amount += (target - amount) * (1f - exp(-dt * 16f).toFloat())
         if (kotlin.math.abs(target - amount) < 0.01f) amount = target
         // coloana urmează puțin degetul și pe orizontală (ca în Niagara)
-        val pullX = ((shownX - (width - 20 * d)) * 0.35f).coerceIn(-width * 0.3f, 0f) * amount
+        // vârful unghiului stă în fața degetului, în stânga lui (nu sub deget, unde nu se vede);
+        // dacă tragi degetul spre stânga, toată coloana vine după el
+        val depth0 = if (arc) minOf(width * 0.26f, 120 * d) else 40 * d
+        val idleX = width - 14 * d
+        val wantBase = minOf(idleX, shownX - 64 * d + depth0)
+        val pullX = (wantBase - idleX) * amount
         val moving = kotlin.math.abs((if (touching) fingerX else width.toFloat()) - shownX) > 0.5f || kotlin.math.abs(fingerY - shownY) > 0.5f || amount != target || shownTop != wantTop
         if (moving) postInvalidateOnAnimation() else lastFrame = 0L
         if (amount == 0f && !idleVisible) return
@@ -129,12 +134,13 @@ class AlphabetBar(ctx: Context) : View(ctx) {
                 // Arc (Niagara): larg și adânc, toate literele se curbează spre stânga.
                 // Niagara: coloana se îndoaie în formă de V cu vârful la deget (scădere liniară, capete line)
                 val spread = if (arc) st * 9f else st * 2.2f
-                val depth = if (arc) minOf(width * 0.26f, 120 * d) else 40 * d
+                val depth = depth0
                 val dist = kotlin.math.abs(cy - shownY) / spread
                 val lin = (1f - dist).coerceIn(0f, 1f)
                 val w = (if (arc) lin * lin * (3 - 2 * lin) else exp(-(dist * dist)).toFloat()) * amount
                 x -= w * depth
-                size = base + w * (if (arc) 3 else 6) * d
+                // literele de lângă deget sunt mai mari
+                size = base + w * (if (arc) 10 else 8) * d
                 col = if (amount > 0.5f) color else col
             }
             paint.textSize = size
