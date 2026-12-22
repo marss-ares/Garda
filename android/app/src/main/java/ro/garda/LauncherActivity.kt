@@ -1371,19 +1371,23 @@ class LauncherActivity : Activity() {
         panelApps = AppRepo.forList(this).filter { it.letter == letter }
         val st = style ?: HomeStyle(this)
         panel.removeAllViews()
-        panel.addView(letterHeader().apply { text = letter; setTextColor(0xCCFFFFFF.toInt()) }, LinearLayout.LayoutParams(-1, -2))
+        // antetul cu litera mică nu se vede cât ții degetul (litera e în cercul mare); locul lui rămâne,
+        // ca la ridicarea degetului lista completă să aibă antetul exact acolo
+        panel.addView(letterHeader().apply { text = letter; visibility = View.INVISIBLE }, LinearLayout.LayoutParams(-1, -2))
         val maxRows = ((root.height - insetTop - insetBot - dp(160)) / rowH).coerceIn(3, 10)
         // rândurile se refolosesc (schimbarea literei e instantanee, fără vederi noi)
         val isz = if (st.listIcon > 0) st.listIcon else 44
         for ((k, a) in panelApps.take(maxRows).withIndex()) {
             val r = panelRows.getOrNull(k) ?: LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(8), 0)
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(ImageView(context))
                 addView(TextView(context).apply {
                     setTextColor(Color.WHITE); isSingleLine = true
                     ellipsize = android.text.TextUtils.TruncateAt.END; setShadowLayer(4f, 0f, 1f, 0x66000000)
                 })
             }.also { panelRows += it }
+            // aceleași margini ca rândurile din lista completă -> aceeași înălțime, nimic nu se mișcă
+            r.setPadding(dp(8), dp(st.listSpacing), dp(8), dp(st.listSpacing))
             r.setOnClickListener { closePanel(); launch(a) }
             r.setOnLongClickListener { appMenu(it, a, false); true }
             (r.getChildAt(0) as ImageView).apply {
@@ -1391,7 +1395,7 @@ class LauncherActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(dp(isz), dp(isz)).apply { marginEnd = dp(18) }
             }
             (r.getChildAt(1) as TextView).apply { text = a.label; textSize = st.listText.toFloat(); typeface = st.typeface() }
-            panel.addView(r, LinearLayout.LayoutParams(-1, rowH))
+            panel.addView(r, LinearLayout.LayoutParams(-1, -2))
         }
         hovered = -1
         val h = headH + minOf(panelApps.size, maxRows) * rowH
@@ -1443,7 +1447,8 @@ class LauncherActivity : Activity() {
                 closePanel()
                 openDrawer(letter, false, fromAlphabet = true)
                 // antetul literei rămâne exact unde era în lista literei: nimic nu sare
-                listView.setSelectionFromTop(adapter.positionOf(letter), (y - drawer.paddingTop).toInt().coerceAtLeast(0))
+                // lista începe sub marginea de sus a listei (8 dp): o scădem, altfel lista coboară cu un pas
+                listView.setSelectionFromTop(adapter.positionOf(letter), (y - drawer.paddingTop - dp(8)).toInt().coerceAtLeast(0))
             }
         }
     }
