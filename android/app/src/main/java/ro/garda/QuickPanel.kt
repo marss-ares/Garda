@@ -24,8 +24,10 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,8 +69,16 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     private fun later(ms: Long = 350) { box.postDelayed({ if (box.visibility == View.VISIBLE) build() }, ms) }
 
     fun build() {
+        // cu partea de sus ignorată (ecran stricat) locul e puțin: conținutul se derulează,
+        // iar butoanele de setări rămân mereu fixe jos
+        val oldScroll = (box.getChildAt(0) as? ScrollView)?.scrollY ?: 0
         box.removeAllViews()
-        box.gravity = Gravity.BOTTOM
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
+        val scroll = ScrollView(a).apply {
+            isFillViewport = true; isVerticalScrollBarEnabled = false
+            addView(col, FrameLayout.LayoutParams(-1, -2))
+        }
+        box.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // antet: ora mare, data și bateria
         val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(dp(4), 0, dp(4), dp(14)) }
@@ -97,8 +107,8 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
                 })
             })
         }
-        box.addView(head)
-        calendar()
+        col.addView(head)
+        calendar(col)
 
         // dalele
         val tiles = mutableListOf<View>()
@@ -135,13 +145,13 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
             row.addView(tiles[i], LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginEnd = dp(5) })
             if (i + 1 < tiles.size) row.addView(tiles[i + 1], LinearLayout.LayoutParams(0, dp(68), 1f).apply { marginStart = dp(5) })
             else row.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
-            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 
         // glisoare
-        box.addView(brightnessSlider(), LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4); bottomMargin = dp(10) })
+        col.addView(brightnessSlider(), LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4); bottomMargin = dp(10) })
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        box.addView(Slider(a, R.drawable.lc_volume_2, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max) { v, _ ->
+        col.addView(Slider(a, R.drawable.lc_volume_2, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max) { v, _ ->
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0)
         }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(14) })
 
@@ -160,6 +170,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
         btn(R.drawable.lc_sliders_horizontal, "Garda") { a.startActivity(Intent(a, LauncherSettingsActivity::class.java)) }
         btn(R.drawable.lc_sun_medium, "Display") { open(Settings.ACTION_DISPLAY_SETTINGS) }
         box.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        if (oldScroll > 0) scroll.post { scroll.scrollTo(0, oldScroll) }
         box.addView(TextView(a).apply {
             text = "Hold a tile for its settings · swipe left to close"; textSize = 11f; setTextColor(0x66FFFFFF); gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -167,7 +178,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
     }
 
     /** Următoarele evenimente din calendar (Google Calendar se sincronizează aici). */
-    private fun calendar() {
+    private fun calendar(col: LinearLayout) {
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply { setColor(OFF); cornerRadius = 22 * d }
@@ -179,7 +190,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
                 compoundDrawablePadding = dp(10); setPadding(0, dp(4), 0, dp(4))
             })
             card.setOnClickListener { a.requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31) }
-            box.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             return
         }
         val evs = events(3)
@@ -202,7 +213,7 @@ class QuickPanel(private val a: Activity, private val box: LinearLayout, private
                     .appendPath(System.currentTimeMillis().toString()).build()))
             }
         }
-        box.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
     }
 
     private data class Ev(val title: String, val begin: Long, val allDay: Boolean, val color: Int)

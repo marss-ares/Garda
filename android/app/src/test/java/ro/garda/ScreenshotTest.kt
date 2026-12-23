@@ -85,6 +85,9 @@ class ScreenshotTest {
             .commit()
         val b = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
         shot(b.window.decorView, "5-ecran-jos")
+        // setările rapide cu partea de sus ignorată: butoanele de jos trebuie să rămână în ecran
+        b.openQuick()
+        shot(b.window.decorView, "7-setari-rapide-jos")
 
         RuntimeEnvironment.getApplication().getSharedPreferences("launcher", 0).edit().putInt("usableTop", 0).commit()
         val t = Robolectric.buildActivity(TandemActivity::class.java).setup().get()
