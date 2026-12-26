@@ -140,7 +140,7 @@ class LauncherActivity : Activity() {
         if (dirty || tk != lastTandem) { dirty = false; lastTandem = tk; rebuild() }
         else { refreshLive(); refreshMediaButton() }
         if (this::quick.isInitialized && quick.visibility == View.VISIBLE) buildQuick() // ex. după panoul Wi-Fi
-        else if (this::quick.isInitialized) {
+        else if (this::quick.isInitialized && term.visibility != View.VISIBLE) {
             // întors dintr-o aplicație: nicio animație rămasă la jumătate (ecran estompat / umbră)
             scrim.visibility = View.GONE; scrim.alpha = 0f
             quick.visibility = View.GONE
@@ -166,7 +166,7 @@ class LauncherActivity : Activity() {
         super.onNewIntent(intent)
         closeDrawer()
         closePanel()
-        if (this::quick.isInitialized) closeQuick()
+        if (this::quick.isInitialized) { closeQuick(); closeTerminal() }
         resetReach()
         handleIntent(intent)
     }
@@ -191,6 +191,7 @@ class LauncherActivity : Activity() {
             home.translationY != 0f -> resetReach()
             panel.visibility == View.VISIBLE -> closePanel()
             quick.visibility == View.VISIBLE -> closeQuick()
+            term.visibility == View.VISIBLE -> closeTerminal()
             drawer.visibility == View.VISIBLE -> closeDrawer()
         }
     }
@@ -216,24 +217,29 @@ class LauncherActivity : Activity() {
         root = GestureFrame(this).apply {
             // glisare de la stânga la dreapta pe ecranul principal: setările rapide
             // setările rapide urmează degetul: spre dreapta se deschid, spre stânga se închid
-            canHDrag = { dx -> drawer.visibility != View.VISIBLE && panel.visibility != View.VISIBLE &&
-                ((quick.visibility != View.VISIBLE && dx > 0) || (quick.visibility == View.VISIBLE && dx < 0)) }
-            onHDrag = { dx -> dragQuick(dx) }
-            onHDragEnd = { dx, vx -> endDragQuick(dx, vx) }
-            edgeFree = { quick.visibility == View.VISIBLE }
+            // spre dreapta: setările rapide; spre stânga: terminalul (din dreapta)
+            canHDrag = { dx -> drawer.visibility != View.VISIBLE && panel.visibility != View.VISIBLE && when {
+                quick.visibility == View.VISIBLE -> dx < 0
+                term.visibility == View.VISIBLE -> dx > 0
+                else -> true
+            }.also { if (it) dragTerm = term.visibility == View.VISIBLE || (quick.visibility != View.VISIBLE && dx < 0) } }
+            onHDrag = { dx -> if (dragTerm) dragTerminal(dx) else dragQuick(dx) }
+            onHDragEnd = { dx, vx -> if (dragTerm) endDragTerminal(dx, vx) else endDragQuick(dx, vx) }
+            edgeFree = { quick.visibility == View.VISIBLE || term.visibility == View.VISIBLE }
             onPullCancel = { resetReach() }
             // ecran stricat sus: tragi în jos și tot ecranul principal coboară după deget
             canPull = {
                 (style ?: HomeStyle(this@LauncherActivity)).reach && drawer.visibility != View.VISIBLE &&
-                    quick.visibility != View.VISIBLE && !favScroll.canScrollVertically(-1)
+                    quick.visibility != View.VISIBLE && term.visibility != View.VISIBLE && !favScroll.canScrollVertically(-1)
             }
-            canPullUp = { home.translationY > 0f && drawer.visibility != View.VISIBLE }
+            canPullUp = { home.translationY > 0f && drawer.visibility != View.VISIBLE && term.visibility != View.VISIBLE }
             onPullStart = { pullBase = home.translationY; root.removeCallbacks(reachReset) }
             onPull = { dy -> setReach((pullBase + dy).coerceIn(0f, root.height * 0.75f)) }
             onPullEnd = { _ -> pullEnd(home.translationY) }
             // gesturi desenate (cerc, triunghi...) pe ecranul principal
             canDraw = { dx, dy ->
                 Gestures.enabled(this@LauncherActivity) && drawer.visibility != View.VISIBLE && quick.visibility != View.VISIBLE &&
+                    term.visibility != View.VISIBLE &&
                     // o mișcare verticală e derulare, dacă lista de favorite chiar se poate derula
                     !(kotlin.math.abs(dy) > kotlin.math.abs(dx) * 2 && favScroll.canScrollVertically(if (dy > 0) -1 else 1))
             }
@@ -361,7 +367,7 @@ class LauncherActivity : Activity() {
         // setările rapide (glisare spre dreapta pe ecranul principal)
         scrim = View(this).apply {
             setBackgroundColor(0x66000000); visibility = View.GONE; alpha = 0f
-            setOnClickListener { closeQuick() }
+            setOnClickListener { closeQuick(); closeTerminal() }
         }
         root.addView(scrim, FrameLayout.LayoutParams(-1, -1))
         quick = LinearLayout(this).apply {
@@ -373,6 +379,16 @@ class LauncherActivity : Activity() {
             elevation = 16 * d
         }
         root.addView(quick, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.86f).toInt(), -1, Gravity.START))
+        // terminalul: la fel, dar din dreapta (glisare spre stânga)
+        term = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xF60B0C0E.toInt())
+            visibility = View.GONE
+            isClickable = true
+            elevation = 16 * d
+        }
+        root.addView(term, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.86f).toInt(), -1, Gravity.END))
+        terminal = TerminalPanel(this, term) { closeTerminal() }
 
         // animația butonului de acțiune (deasupra a tot)
         morph = MorphOverlay(this).apply { visibility = View.GONE; elevation = 30 * d }
@@ -473,6 +489,10 @@ class LauncherActivity : Activity() {
         bottom.requestLayout()
         quick.setPadding(dp(20), insetTop + off + dp(20), dp(20), insetBot + dp(20))
         quick.gravity = Gravity.BOTTOM
+        // cu tastatura deschisă și partea de sus ignorată rămâne prea puțin: urcăm cât să se vadă rândul de scris
+        val h = root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val termTop = minOf(insetTop + off, h - insetBot - dp(230)).coerceAtLeast(insetTop)
+        term.setPadding(dp(12), termTop + dp(8), dp(12), insetBot + dp(12))
         drawer.setPadding(dp(st.listSide), insetTop + off + dp(12), dp(40), insetBot)
         (panel.layoutParams as FrameLayout.LayoutParams).marginStart = dp(st.side)
         bar.setPadding(0, insetTop + off, 0, 0)
@@ -1329,7 +1349,7 @@ class LauncherActivity : Activity() {
 
     /** Forma care pornește din buton: stânga / sus = bandă → pătrat rotunjit → tot ecranul; atingere = cerc. */
     private fun animateAction(gesture: String, action: String) {
-        val opensScreen = action.startsWith("app:") || action in setOf("web", "assist", "camera", "tandem", "search", "apps", "quick")
+        val opensScreen = action.startsWith("app:") || action in setOf("web", "assist", "camera", "tandem", "search", "apps", "quick", "terminal")
         val st = style ?: HomeStyle(this)
         if (!opensScreen || st.animSpeed <= 0) {
             Actions.run(this, action) { launcherAction(it) }; return
@@ -1367,7 +1387,7 @@ class LauncherActivity : Activity() {
             ?: resources.getDrawable(Actions.describe(this, action).second, theme).mutate().apply { setTint(Color.WHITE) }
         val step = st.dur(if (gesture == "act_tap") 340 else 200)
         morph.play(frames, step, icon) {
-            if (action in setOf("search", "apps", "quick")) {
+            if (action in setOf("search", "apps", "quick", "terminal")) {
                 launcherAction(action)
                 Tween.prop(morph, "a", 0f, dur(180)) { morph.hide(); morph.alpha = 1f }
             } else {
@@ -1418,6 +1438,7 @@ class LauncherActivity : Activity() {
             "search" -> openDrawer(null, true)
             "apps" -> openDrawer(null, false)
             "quick" -> openQuick()
+            "terminal" -> openTerminal()
             "folder" -> quickFolder()
         }
     }
@@ -1513,6 +1534,57 @@ class LauncherActivity : Activity() {
         bar.visibility = View.VISIBLE
         blurHome(false)
         Tween.prop(quick, "x", -quick.width.toFloat(), dur(200)) { quick.visibility = View.GONE }
+        Tween.prop(scrim, "a", 0f, dur(200)) { scrim.visibility = View.GONE }
+    }
+
+    // ------------------------------------------------------------------ terminalul (din dreapta)
+
+    private lateinit var term: LinearLayout
+    internal lateinit var terminal: TerminalPanel
+    private var dragTerm = false
+    private var termOpening = false
+
+    private fun showTerminal() {
+        bar.visibility = View.GONE
+        term.visibility = View.VISIBLE
+        scrim.visibility = View.VISIBLE
+        blurHome(true)
+    }
+
+    private fun dragTerminal(dx: Float) {
+        val w = term.layoutParams.width.toFloat()
+        if (term.visibility != View.VISIBLE) {
+            termOpening = true
+            showTerminal(); scrim.alpha = 0f
+        } else if (term.translationX == 0f && dx > 0) termOpening = false
+        val tx = (if (termOpening) w + dx else dx).coerceIn(0f, w)
+        term.translationX = tx
+        scrim.alpha = 1f - tx / w
+    }
+
+    private fun endDragTerminal(dx: Float, vx: Float) {
+        val w = term.layoutParams.width.toFloat()
+        val open = if (termOpening) (dx < -w * 0.3f || vx < -900f) && vx < 600f else !(dx > w * 0.3f || vx > 900f) || vx < -600f
+        if (open) {
+            Tween.prop(term, "x", 0f, dur(180), Tween.DECEL)
+            Tween.prop(scrim, "a", 1f, dur(180))
+        } else closeTerminal()
+    }
+
+    internal fun openTerminal() {
+        closeQuick()
+        showTerminal()
+        term.translationX = term.layoutParams.width.toFloat()
+        Tween.prop(term, "x", 0f, dur(260), Tween.DECEL)
+        Tween.prop(scrim, "a", 1f, dur(260))
+    }
+
+    private fun closeTerminal() {
+        if (term.visibility != View.VISIBLE) return
+        terminal.hideKeyboard()
+        bar.visibility = View.VISIBLE
+        blurHome(false)
+        Tween.prop(term, "x", term.layoutParams.width.toFloat(), dur(200)) { term.visibility = View.GONE }
         Tween.prop(scrim, "a", 0f, dur(200)) { scrim.visibility = View.GONE }
     }
 

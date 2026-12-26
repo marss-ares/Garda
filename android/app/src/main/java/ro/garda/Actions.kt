@@ -29,6 +29,7 @@ object Actions {
         Def("tandem", "Tandem (PC)", R.drawable.lc_monitor),
         Def("lockpc", "Lock the PC", R.drawable.lc_lock),
         Def("folder", "Quick folder", R.drawable.lc_folder),
+        Def("terminal", "Terminal", R.drawable.lc_terminal),
         Def("none", "Nothing", R.drawable.lc_x),
     )
 
@@ -74,6 +75,7 @@ object Actions {
                 else { c.lockPc(); Toast.makeText(a, "Locking the PC…", Toast.LENGTH_SHORT).show() }
             }
             action == "folder" -> launcher("folder")
+            action == "terminal" -> launcher("terminal")
             action == "web" -> {
                 val g = a.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
                 if (g == null || !start(g)) start(Intent(Intent.ACTION_WEB_SEARCH))

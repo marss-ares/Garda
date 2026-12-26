@@ -73,6 +73,13 @@ Deschidere: glisare spre dreapta pe ecranul principal. Totul e așezat **jos** (
 
 ---
 
+### Terminalul (panoul din dreapta)
+Deschidere: **glisezi de la dreapta la stânga** pe ecranul principal (pornește de pe ecran, nu din marginea cu literele), sau pui acțiunea „Terminal” pe butonul de acțiune / un gest desenat. Închidere: glisezi spre dreapta, Înapoi, sau `exit`.
+Are butoane pentru comenzile dese și un rând de scris jos. Comenzi:
+`help`, `battery`, `calendar`, `time`, `wifi on|off`, `bt on|off`, `flash on|off`, `rotate`, `vol 0-100`, `bright 0-100`, `dnd on|off`, `open <aplicație>`, `apps <nume>`, `lock pc`, `pc`, `tandem`, `settings`, `settings garda`, `clear`, `exit`.
+
+---
+
 ## 4. Setările Garda (Android)
 
 Deschidere: setările rapide › „Garda”, sau meniul ecranului principal › „All Garda settings”.

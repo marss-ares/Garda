@@ -76,6 +76,15 @@ class ScreenshotTest {
         ctl.newIntent(android.content.Intent())
         a.openQuick()
         shot(root, "3-setari-rapide")
+        // terminalul din dreapta, cu câteva comenzi
+        ctl.newIntent(android.content.Intent())
+        a.openTerminal()
+        a.terminal.run("help")
+        a.terminal.run("battery")
+        a.terminal.run("nimic")
+        org.junit.Assert.assertTrue(a.terminal.output.contains("lock pc"))
+        org.junit.Assert.assertTrue(a.terminal.output.contains("Unknown command: nimic"))
+        shot(root, "8-terminal")
         val s = Robolectric.buildActivity(LauncherSettingsActivity::class.java).setup().get()
         shot(s.window.decorView, "4-setari")
 
