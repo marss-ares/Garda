@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -14,6 +15,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 import android.text.InputType
@@ -58,14 +60,18 @@ class TerminalPanel(private val a: Activity, private val box: LinearLayout, priv
     init {
         box.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // comenzile dese, pe două rânduri (fără tastatură)
-        for (row in listOf(listOf("help", "battery", "calendar", "wifi"), listOf("bt", "flash", "lock pc", "↑"))) {
+        for (row in listOf(listOf("help", "battery", "calendar", "wifi", "bt"), listOf("alarm", "event", "flash", "lock pc", "↑"))) {
             val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
             for (c in row) r.addView(TextView(a).apply {
-                text = c; typeface = Typeface.MONOSPACE; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                text = c; typeface = Typeface.MONOSPACE; textSize = 11f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
                 maxLines = 1
                 background = GradientDrawable().apply { setColor(0x1FFFFFFF); cornerRadius = 14 * d }
                 setOnClickListener {
-                    if (c == "↑") { input.setText(last); input.setSelection(input.text.length) } else run(c)
+                    when (c) {
+                        "↑" -> fill(last)
+                        "alarm", "event" -> { run("help $c"); fill("$c "); showKeyboard() }
+                        else -> run(c)
+                    }
                 }
             }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
             box.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -87,6 +93,13 @@ class TerminalPanel(private val a: Activity, private val box: LinearLayout, priv
             } else false
         }
         print("Garda terminal. Type help.", 0x99FFFFFF.toInt())
+    }
+
+    private fun fill(s: String) { input.setText(s); input.setSelection(input.text.length) }
+
+    private fun showKeyboard() {
+        input.requestFocus()
+        (a.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
     }
 
     fun hideKeyboard() {
@@ -113,7 +126,9 @@ class TerminalPanel(private val a: Activity, private val box: LinearLayout, priv
         val arg = words.drop(1).joinToString(" ")
         runCatching {
             when (words[0].lowercase(Locale.ROOT)) {
-                "help", "?" -> print(HELP)
+                "help", "?" -> print(if (arg.isEmpty()) HELP else DOCS[arg.lowercase(Locale.ROOT)] ?: "No page for $arg. Type help.")
+                "alarm" -> alarm(arg)
+                "event" -> event(arg)
                 "clear", "cls" -> log.text = ""
                 "exit", "close" -> close()
                 "time", "date" -> print(SimpleDateFormat("EEEE, d MMMM yyyy · HH:mm", Locale.ENGLISH).format(Date()))
@@ -176,6 +191,55 @@ class TerminalPanel(private val a: Activity, private val box: LinearLayout, priv
             }
         }
         if (n == 0) print("No events in the next 7 days.")
+    }
+
+    private fun alarm(arg: String) {
+        if (arg.isEmpty()) return print(DOCS.getValue("alarm"))
+        val al = TermParse.alarm(arg) ?: return print("I don't understand the time. Example: alarm 7:30 Work", 0xFFFF8A80.toInt())
+        a.startActivity(Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, al.hour).putExtra(AlarmClock.EXTRA_MINUTES, al.minute)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, al.label).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+        print("Alarm set for %02d:%02d".format(al.hour, al.minute) + if (al.label.isEmpty()) "" else " · ${al.label}")
+    }
+
+    private fun event(arg: String) {
+        if (arg.isEmpty()) return print(DOCS.getValue("event"))
+        val ev = TermParse.event(arg) ?: return print("I don't understand. Example: event tomorrow 14:00 Dentist", 0xFFFF8A80.toInt())
+        val perms = arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        if (perms.any { a.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            a.requestPermissions(perms, 31)
+            return print("Allow the calendar, then press ↑ and send the command again.")
+        }
+        val (calId, calName) = writableCalendar() ?: return print("No calendar I can write to. Add a Google account first.")
+        val v = ContentValues().apply {
+            put(CalendarContract.Events.CALENDAR_ID, calId)
+            put(CalendarContract.Events.TITLE, ev.title)
+            put(CalendarContract.Events.DTSTART, ev.start)
+            put(CalendarContract.Events.DTEND, ev.end)
+            put(CalendarContract.Events.ALL_DAY, if (ev.allDay) 1 else 0)
+            put(CalendarContract.Events.EVENT_TIMEZONE, if (ev.allDay) "UTC" else java.util.TimeZone.getDefault().id)
+        }
+        val uri = a.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) ?: return print("The calendar didn't save it.")
+        // memento cu 10 minute înainte (doar la evenimentele cu oră)
+        if (!ev.allDay) runCatching {
+            a.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, ContentUris.parseId(uri))
+                put(CalendarContract.Reminders.MINUTES, 10)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            })
+        }
+        val f = SimpleDateFormat(if (ev.allDay) "EEE d MMM yyyy" else "EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
+        if (ev.allDay) f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        print("Saved: ${ev.title} · ${f.format(Date(ev.start))}" + (if (ev.allDay) " (all day)" else " · reminder 10 min before") + "\nCalendar: $calName")
+    }
+
+    /** Calendarul principal în care se poate scrie (de obicei cel Google). */
+    private fun writableCalendar(): Pair<Long, String>? {
+        val c = a.contentResolver.query(CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${CalendarContract.Calendars.VISIBLE} = 1",
+            null, "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID} ASC") ?: return null
+        return c.use { if (it.moveToFirst()) it.getLong(0) to (it.getString(1) ?: "calendar") else null }
     }
 
     private fun wifi(arg: String) {
@@ -266,10 +330,32 @@ class TerminalPanel(private val a: Activity, private val box: LinearLayout, priv
             wifi on|off · bt on|off
             flash on|off · rotate
             vol 0-100 · bright 0-100 · dnd on|off
+            alarm 7:30 Work
+            event tomorrow 14:00 Dentist
             open <app> · apps <name>
             lock pc · pc · tandem
             settings · settings garda
             clear · exit
+            More: help alarm · help event
         """.trimIndent()
+
+        val DOCS = mapOf(
+            "alarm" to """
+                alarm <hour[:min]> [name]
+                  alarm 7:30
+                  alarm 6 Gym
+                Sets it in the Clock app (once).
+            """.trimIndent(),
+            "event" to """
+                event [day] [hour:min [length]] <title>
+                day: today, tomorrow, 31.12, 5.03.2027
+                length: 30m, 2h (default 1h)
+                  event tomorrow 14:00 Dentist
+                  event 31.12 New Year
+                  event 18:30 2h Football
+                No day = today (tomorrow if the
+                hour has passed). No hour = all day.
+            """.trimIndent(),
+        )
     }
 }

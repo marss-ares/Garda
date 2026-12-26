@@ -504,7 +504,7 @@ class LauncherSettingsActivity : Activity() {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 33)
         }
         permRow(R.drawable.lc_calendar, "Calendar", "Next events on the home screen and in quick settings", runtime(android.Manifest.permission.READ_CALENDAR)) {
-            requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 31)
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR), 31)
         }
         permRow(R.drawable.lc_mic, "Microphone", "Tandem: phone microphone on the PC", runtime(android.Manifest.permission.RECORD_AUDIO)) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 32)
